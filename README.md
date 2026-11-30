@@ -164,4 +164,4 @@ Issues and pull requests are welcome, especially more accurate command outputs, 
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved by the author.
+Released under the [MIT License](LICENSE). The license covers this project's code only; vendor names and trademarks remain the property of their respective owners.
