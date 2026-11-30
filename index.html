@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FW Emulator Lab</title>
+<meta name="description" content="Unofficial firewall web OS emulator for training and labs">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script src="app.js"></script>
+<!-- one file per firewall brand; each calls registerVendor() -->
+<script src="vendors/fortinet.js"></script>
+<script src="vendors/paloalto.js"></script>
+<script src="vendors/sophos.js"></script>
+<script src="vendors/pfsense.js"></script>
+<script src="vendors/cisco-asa.js"></script>
+</body>
+</html>

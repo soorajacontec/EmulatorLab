@@ -1,2 +1,167 @@
-# EmulatorLab
-Firewall Emulators
+# EmulatorLab — Firewall Emulator Lab
+
+A browser-based **firewall training emulator**. Power on a virtual FortiGate, Palo Alto, Sophos, pfSense or Cisco ASA, log in, and practise with a vendor-style web GUI and CLI. Your configuration drives a working routing and policy engine.
+
+It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It works offline as an installable PWA.
+
+> **Unofficial training tool.** EmulatorLab is not affiliated with, endorsed by, or connected to Fortinet, Palo Alto Networks, Sophos, Netgate or Cisco. Product names are used only to identify the platforms being emulated, and all trademarks belong to their owners. No vendor firmware, logos or proprietary assets are included. Specifications, versions and outputs are approximate and for learning only.
+
+![Model selection](docs/screenshots/model-select.png)
+
+---
+
+## Features
+
+### Platforms (27 models)
+
+| Vendor | Models | Depth |
+|---|---|---|
+| **Fortinet FortiGate** | 40F, 60F, 100F, 200F, 600F, VM64 | Highest fidelity: FortiOS 7.4-style CLI **and** web GUI |
+| **Palo Alto Networks** | PA-440, PA-460, PA-1410, PA-3410, VM-50 | Zone-based rules, PAN-OS-style operational/configure CLI with `commit` |
+| **Sophos Firewall** | XGS 87, 116, 136, 2100, 4300, Virtual | SFOS menu console, Device Console and Advanced Shell |
+| **pfSense (Netgate)** | 2100, 4200, 6100, 8200, CE VM | Interface-tab rules, console menu 0–16, shell with `pfctl` |
+| **Cisco ASA** | 5506-X, 5516-X, Secure Firewall 1120/3110, ASAv30 | Security levels, ACLs, IOS-style CLI and `packet-tracer` |
+
+### Common to every platform
+
+- **Power on and off:** each model card has an animated power button. Powering off keeps that model's configuration, and the next power-on resumes it.
+- **Boot sequence and login:** each vendor has its own boot text and default credentials.
+- **Policy engine:**
+  - Routing: connected and static routes.
+  - Policy matching on interfaces or zones, addresses, address groups, services and service groups.
+  - NAT, and each vendor's implicit rules: implicit deny, intrazone/interzone defaults, ASA security levels.
+- **Live traffic simulation:** traffic and event logs, session counters, and CPU, memory and session graphs.
+- **Animated device view:** a front-panel drawing of the selected model with blinking port LEDs. Live flows are drawn as arcs between ingress and egress ports; denied flows stop with ✕. Zoom in, zoom out and Fit controls.
+- **Policy tester:** trace a packet through routing and the rule base.
+- **Backup and restore:** save the configuration as JSON and load it back.
+- **Light and dark themes**, responsive layout, and an installable offline PWA.
+
+### FortiGate highlights
+
+**CLI (FortiOS-style)**
+- `config` / `edit` / `set` / `unset` / `append` / `next` / `end` / `abort`. Edits are pending until `next`/`end`, and `edit 0` auto-numbers.
+- Real-style validation and errors, for example `Attribute 'schedule' MUST be set.`, `entry not found in datasource`, subnet-overlap and in-use checks.
+- `?` context help as you type, **Tab** completion, abbreviations (`get sys perf stat`) and `| grep [-f -i -v -c]`.
+- `get system status`, `get router info routing-table all`, `diagnose debug flow` with live traces, `diagnose sniffer packet`, `diagnose sys session list`, `execute log display`, `execute ping`/`traceroute`, and more.
+
+**Web GUI (FortiOS layout)**
+- Firewall Policy with Interface Pair View or By Sequence, Implicit Deny, **Policy Lookup** and drag-to-reorder.
+- Full-page edit forms with *Select Entries* pickers. The GUI and CLI share the same validation.
+- Interfaces (port faceplate), DNS, Static Routes, Addresses and Address Groups, Services and Service Groups, IPsec Tunnels, Users and Groups, Administrators, Settings (11 colour themes), Forward Traffic and System Events logs, and FortiView Sessions.
+- A docked **CLI Console** drawer.
+
+| Dashboard and device view | Firewall Policy |
+|---|---|
+| ![FortiGate dashboard](docs/screenshots/fortigate-dashboard.png) | ![Firewall policy](docs/screenshots/fortigate-policy.png) |
+| **Policy editor** | **CLI console** |
+| ![Policy editor](docs/screenshots/fortigate-policy-edit.png) | ![CLI console](docs/screenshots/fortigate-cli.png) |
+
+![Device faceplates](docs/screenshots/device-faceplates.png)
+
+---
+
+## Quick start
+
+Any static web server works. Service workers need `http://localhost` or HTTPS, so serve the folder rather than opening `index.html` as a file.
+
+```bash
+git clone https://github.com/soorajacontec/EmulatorLab.git
+cd EmulatorLab
+python3 -m http.server 8180 --bind 127.0.0.1
+```
+
+Then open **http://localhost:8180** and press the ⏻ button on any model.
+
+Other one-liners: `npx serve .` (Node.js) or `php -S 127.0.0.1:8180`.
+
+### Default logins
+
+| Platform | Username / password |
+|---|---|
+| FortiGate, Palo Alto, Sophos | `admin` / `admin` |
+| pfSense | `admin` / `pfsense` |
+| Cisco ASA | `admin` / `admin` (enable password: blank) |
+
+### Things to try
+
+```text
+# FortiGate CLI (open with the >_ button)
+get system status
+config firewall policy
+edit 0
+set ?
+diagnose debug flow filter addr 8.8.8.8
+diagnose debug flow trace start 10
+diagnose debug enable
+
+# Palo Alto
+show interface all
+test security-policy-match from trust to untrust source 192.168.1.5 destination 8.8.8.8 protocol 6 destination-port 443
+configure
+
+# Cisco ASA
+enable
+packet-tracer input inside tcp 192.168.1.5 1025 8.8.8.8 443
+show access-list
+```
+
+> After updating the files, do a hard refresh (Ctrl+Shift+R). The service worker caches the app for offline use.
+
+---
+
+## Project structure
+
+```text
+EmulatorLab/
+├── index.html          # Entry page: loads the core, then one script per vendor
+├── app.js              # Core: UI shell, routing/policy engine, logs, device view, CLI terminal, vendor registry
+├── styles.css          # Shared styles (light/dark), device view, power buttons
+├── sw.js               # Service worker (offline cache; bump CACHE when files change)
+├── manifest.json       # PWA manifest
+├── icon*.png / icon.svg
+├── vendors/
+│   ├── fortinet.js     # FortiGate: models, defaults, FortiOS CLI schemas, web GUI
+│   ├── paloalto.js     # Palo Alto: zones, PAN-OS CLI
+│   ├── sophos.js       # Sophos Firewall: SFOS console
+│   ├── pfsense.js      # pfSense: console menu + shell
+│   └── cisco-asa.js    # Cisco ASA: security levels, ACLs, IOS-style CLI
+└── docs/screenshots/   # Images used in this README
+```
+
+## Adding a vendor
+
+Each brand is a self-contained file that registers itself with the core:
+
+```js
+(() => {
+  registerVendor('myfw', {
+    label: 'My Firewall',                 // heading on the model picker
+    fw: 'MyOS 1.0 (emulated)',            // firmware string
+    models: { 'MF-100': { name: 'MyFW 100', cls: 'Desktop', ports: [...], wan: ['eth0'], lan: 'eth1',
+                          fw: '1 Gbps', ips: '…', vpn: '…', sess: '…', cpu: 2, ram: 4 } },
+    defaultConfig: id => ({ /* hostname, interfaces, addresses, services, routes, policies, vpn, users */ }),
+    nav: [['Group', [['dashboard', '◧', 'Dashboard'], /* … */]]],
+    allow: 'accept', anyAddr: 'any', anySvc: 'any', defaultDeny: { ref: 0, reason: 'implicit deny' },
+    implicitRows: () => [/* <tr> rows shown under the rule table */],
+    bootLines: m => ['Booting…', 'Login with admin / admin'],
+    cli: { prompt: () => 'myfw# ', exec: line => '…output…', banner: () => '' },
+    // optional: zones, ingressOnly, fallback(), pages, after, topbar, onAct, onFlow, cli.help, cli.complete
+  });
+})();
+```
+
+Then add one `<script src="vendors/myfw.js">` line to `index.html` and the path to the cache list in `sw.js`. See `vendors/fortinet.js` for the full set of hooks: page overrides, CLI `?` help and Tab completion, and live-flow callbacks.
+
+## Limitations
+
+- This is a **training simulator**, not a packet-forwarding device. Traffic is simulated, and DB versions, MAC addresses and counters are placeholders.
+- FortiGate has the deepest emulation. Other vendors cover core policy, routing and CLI workflows, but not every feature: VDOMs, SD-WAN, HA, dynamic routing and full NAT policies are not emulated yet.
+- All state is stored in your browser (`localStorage`). Use **Backup** to keep configurations.
+
+## Contributing
+
+Issues and pull requests are welcome, especially more accurate command outputs, more models, and deeper GUI/CLI coverage for Palo Alto, Sophos, pfSense and ASA. Keep each vendor in its own file under `vendors/` and avoid adding vendor logos or copyrighted assets.
+
+## License
+
+No license has been chosen yet. Until one is added, all rights are reserved by the author.
