@@ -45,15 +45,19 @@ const parked = id => { try { return JSON.parse(localStorage.getItem(DEV_KEY(id))
 function powerOn(id, resume) {
   const p = resume ? parked(id) : null;
   if (!resume) localStorage.removeItem(DEV_KEY(id));
-  S = { model: id, cfg: p && p.cfg ? p.cfg : defaultConfig(id), logs: p && p.logs ? p.logs : [], boot: Date.now(), flow: { cpu: Array.from({length:40},()=>rnd(12,30)), mem: Array.from({length:40},()=>rnd(33,40)), ses: Array.from({length:40},()=>rnd(30,60)), bw: Array.from({length:40},()=>rnd(5,30)) } };
+  S = { model: id, cfg: p && p.cfg ? p.cfg : defaultConfig(id), logs: p && p.logs ? p.logs : [], fp: p && p.fp ? p.fp : [], fpSeen: p && p.fpSeen || 0, boot: Date.now(), flow: { cpu: Array.from({length:40},()=>rnd(12,30)), mem: Array.from({length:40},()=>rnd(33,40)), ses: Array.from({length:40},()=>rnd(30,60)), bw: Array.from({length:40},()=>rnd(5,30)) } };
+  S.base = p && p.base ? p.base : JSON.parse(JSON.stringify(p && p.cfg ? defaultConfig(id) : S.cfg));
   addLog('event', 'system', `System ${p ? 'powered on' : 'started'} (${MODELS[id].name})`); save();
 }
 function powerOff() {
-  addLog('event', 'system', 'System powered off'); try { localStorage.setItem(DEV_KEY(S.model), JSON.stringify({ cfg: S.cfg, logs: S.logs })); } catch (e) { }
+  addLog('event', 'system', 'System powered off'); try { localStorage.setItem(DEV_KEY(S.model), JSON.stringify({ cfg: S.cfg, logs: S.logs, fp: S.fp, fpSeen: S.fpSeen, base: S.base })); } catch (e) { }
   authed = false; sessionStorage.removeItem('fwemu.auth'); S = { model: null }; save(); render();
 }
 const PWR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="arc" d="M7.05 6.05a8 8 0 1 0 9.9 0"/><path class="bar" d="M12 2.5v9"/></svg>';
-function addLog(type, sub, msg, extra = {}) { S.logs.unshift(Object.assign({ t: ts(), type, sub, msg }, extra)); if (S.logs.length > 300) S.logs.length = 300; }
+function addLog(type, sub, msg, extra = {}) {
+  S.logs.unshift(Object.assign({ t: ts(), type, sub, msg }, extra)); if (S.logs.length > 300) S.logs.length = 300;
+  if (type === 'event' && typeof foot === 'function') foot({ config: 'cfg', vpn: 'cfg', general: 'cfg', user: 'login', system: 'sys' }[sub] || 'sys', msg);
+}
 
 // ---------- routing / policy engine ----------
 function routeLookup(dst) {
@@ -156,6 +160,7 @@ const aftersFor = () => Object.assign({}, AFTER, V().after || {});
 function render() {
   document.body.dataset.vendor = S.model && MODELS[S.model] ? MODELS[S.model].v : '';
   document.body.dataset.authed = S.model && authed && !booting ? '1' : '';
+  if (!S.model || !authed) { aiOpen = false; const aip = document.getElementById('ai-panel'); if (aip) aip.classList.remove('open'); fpOpen = false; const fpp = document.getElementById('fp-panel'); if (fpp) fpp.classList.remove('open'); }
   if (!S.model) return renderSelect();
   if (booting) return;
   if (!authed) return renderLogin();
@@ -165,8 +170,8 @@ function render() {
   <div class="scrim" data-act="nav"></div>
   <aside class="side"><div class="brand"><img src="icon.svg" alt=""><div>FW Emulator<br><span style="font-weight:400;font-size:11px;opacity:.7">${esc(m.name)}</span></div></div>
   <nav class="nav">${NAV().map(([g, items]) => `<div class="nav-grp${navCollapsed.has(g) && !items.some(([k]) => k === page) ? ' collapsed' : ''}"><div class="nav-g" data-act="navg" data-g="${esc(g)}">${g}</div>${items.map(([k, ic, l]) => `<a data-act="go" data-p="${k}" class="${page === k ? 'act' : ''}"><span style="width:18px;text-align:center">${ic}</span>${l}</a>`).join('')}</div>`).join('')}</nav></aside>
-  <section class="main"><header class="top"><button class="btn burger" data-act="nav" aria-label="Menu">☰</button><span class="hn">${esc(S.cfg.hostname)}</span><span class="muted hide-m">· ${esc(TITLES()[page])}</span><span class="grow"></span>${V().topbar ? V().topbar() : ''}
-  <button class="btn sm" data-act="theme" title="Toggle dark / light">${theme() === 'dark' ? '☀ Light' : '☾ Dark'}</button><button class="btn sm" data-act="logout">Logout</button><button class="pwr on" data-act="pwroff" title="Power off ${esc(m.name)}" aria-label="Power off ${esc(m.name)}">${PWR_SVG}</button></header>
+  <section class="main"><header class="top"><button class="btn burger" data-act="nav" aria-label="Menu">☰</button><span class="hn">${esc(S.cfg.hostname)}</span><span class="muted hide-m">· ${esc(TITLES()[page])}</span><span class="grow"></span>${aiBtn()}${V().topbar ? V().topbar() : ''}
+  <button class="btn sm" data-act="theme" title="Toggle dark / light">${theme() === 'dark' ? '☀ Light' : '☾ Dark'}</button><button class="btn sm" data-act="logout">Logout</button>${eyeBtn()}<button class="pwr on" data-act="pwroff" title="Power off ${esc(m.name)}" aria-label="Power off ${esc(m.name)}">${PWR_SVG}</button></header>
   <main class="page" id="page"></main></section>${V().shellExtra ? V().shellExtra() : ''}</div>`;
   renderPage();
 }
@@ -174,7 +179,7 @@ function renderPage() {
   const el = $('#page'); if (!el) return;
   const P = pagesFor(), A = aftersFor();
   const first = !el.querySelector('#devwrap');
-  el.innerHTML = P[page](); if (A[page]) A[page]();
+  el.innerHTML = P[page](); if (A[page]) A[page](); fpApply();
   const dw = $('#devwrap'); if (dw) { if (first && devZoom === 1 && !renderPage.fitted) { renderPage.fitted = true; devFit(); dw.querySelector('svg').setAttribute('width', Math.round(+dw.querySelector('svg').getAttribute('viewBox').split(' ')[2] * devZoom)); $('.devpct').textContent = Math.round(devZoom * 100) + '%'; } dw.scrollLeft = devScroll; }
 }
 
@@ -225,11 +230,11 @@ function openForm(title, fields, vals, onSave, extra) {
       else if (f.t === 'toggle') out[f.k] = $(`[name=${f.k}]`, form).checked;
       else out[f.k] = $(`[name=${f.k}]`, form).value.trim();
     });
-    const err = onSave(out); if (err) { toast(err); return; } dlg.close(); save(); renderPage();
+    const before = S.logs[0]; const err = onSave(out); if (err) { toast(err); return; } if (S.logs[0] === before) foot('cfg', `${title}: saved${out.name ? ' ' + out.name : ''}`); dlg.close(); save(); renderPage();
   };
   dlg.showModal();
 }
-const confirmDel = (msg, fn) => { if (confirm(msg)) { fn(); save(); renderPage(); } };
+const confirmDel = (msg, fn) => { if (confirm(msg)) { fn(); foot('del', msg.replace(/\?$/, '') + ' — done'); save(); renderPage(); } };
 const tbl = (head, rows, empty = 'No entries') => `<div class="tbl-wrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.join('') : `<tr><td colspan="${head.length}" class="muted">${empty}</td></tr>`}</tbody></table></div>`;
 const spark = (a, max = 100) => { const w = 200, h = 56, pts = a.map((v, i) => `${(i / Math.max(1, 39) * w).toFixed(1)},${(h - v / max * (h - 4) - 2).toFixed(1)}`).join(' '); return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--accent2)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };
 const bytesFmt = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n > 1e3 ? (n / 1e3).toFixed(1) + ' kB' : n + ' B';
@@ -335,6 +340,73 @@ function deviceView() {
 }
 function devFit() { const w = $('#devwrap'), s = w && w.querySelector('svg'); if (!s) return; const vbW = +s.getAttribute('viewBox').split(' ')[2]; devZoom = Math.max(.4, Math.min(1.3, (w.clientWidth - 8) / vbW)); }
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'devwrap') devScroll = e.target.scrollLeft; }, true);
+
+
+// ---------- footprints: activity trail + change markers (eye button) ----------
+let fpOpen = false, fpMark = localStorage.getItem('fwemu.fpmark') === '1', fpFilter = 'all';
+const FP_KIND = { cfg: ['✎', 'Config'], cli: ['>_', 'CLI'], nav: ['◎', 'Page'], sys: ['⏻', 'System'], login: ['⚿', 'Login'], del: ['🗑', 'Delete'] };
+const FOOT_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="7" cy="10.4" rx="3.3" ry="4.6"/><circle cx="4.2" cy="3.6" r="1.25"/><circle cx="6.6" cy="2.6" r="1.25"/><circle cx="9" cy="2.9" r="1.15"/><circle cx="11" cy="4.2" r="1.05"/><circle cx="12.2" cy="6.1" r=".95"/></svg>';
+const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="lid"><path class="eye-out" d="M2 12s3.6-6.6 10-6.6S22 12 22 12s-3.6 6.6-10 6.6S2 12 2 12z"/><g class="iris"><circle cx="12" cy="12" r="3.6"/><circle class="glint" cx="13.3" cy="10.7" r="1.05"/></g></g></svg>';
+const maskCmd = (v, pr) => /password/i.test(pr || '') ? '********' : v.replace(/\b(pass(word|wd)?|psksecret|secret|psk|key)(\s+)\S+/gi, '$1$3********');
+function foot(kind, msg, pg) {
+  if (!S || !S.model || !S.cfg) return;
+  S.fp = S.fp || []; const last = S.fp[0], where = pg === undefined ? page : pg;
+  if (kind === 'nav' && last && last.kind === 'nav' && last.page === where) return;
+  S.fp.unshift({ t: ts(), kind, msg, page: where || '' }); if (S.fp.length > 400) S.fp.length = 400;
+  eyePing(); if (fpOpen) fpRender();
+}
+const FP_IGN = new Set(['uuid', 'hits', 'bytes', 'rx', 'tx']);
+const fpNorm = o => JSON.stringify(o, (k, v) => FP_IGN.has(k) ? undefined : v);
+const FP_COLL = { policies: ['policies', o => o.id, 'Policies'], addresses: ['addresses', o => o.name, 'Addresses'], services: ['services', o => o.name, 'Services'], routes: ['routes', o => o.id, 'Routes'], interfaces: ['interfaces', o => o.name, 'Interfaces'], vpn: ['vpn', o => o.name, 'VPN tunnels'], users: ['users', o => o.name, 'Users'] };
+const FP_SET = ['hostname', 'timezone', 'dns1', 'dns2', 'idle', 'alias', 'theme', 'sport', 'sshport', 'httpsRedirect', 'dnsProto', 'enablePass', 'sameSecInter', 'sameSecIntra'];
+function fpDiff() {
+  const base = S.base || (S.base = JSON.parse(JSON.stringify(defaultConfig(S.model)))), out = {};
+  Object.entries(FP_COLL).forEach(([pg, [coll, key, label]]) => {
+    const B = new Map((base[coll] || []).map(o => [String(key(o)), o])), C = new Map((S.cfg[coll] || []).map(o => [String(key(o)), o]));
+    const added = [], edited = [], removed = [];
+    C.forEach((o, k) => { if (!B.has(k)) added.push(k); else if (fpNorm(o) !== fpNorm(B.get(k))) edited.push(k); });
+    B.forEach((o, k) => { if (!C.has(k)) removed.push(k); });
+    out[pg] = { label, added, edited, removed };
+  });
+  const sk = FP_SET.filter(k => fpNorm(S.cfg[k]) !== fpNorm(base[k])).concat(fpNorm(S.cfg.admin) !== fpNorm(base.admin) ? ['admin password'] : []);
+  out.settings = { label: 'System settings', added: [], edited: sk, removed: [] };
+  return out;
+}
+function fpApply() {
+  $$('.fpm').forEach(e => e.remove()); $$('.fpdot').forEach(e => e.remove()); $$('#page tr.fp-new,#page tr.fp-mod').forEach(r => r.classList.remove('fp-new', 'fp-mod'));
+  if (!fpMark || !S.cfg || !authed) return;
+  const D = fpDiff();
+  Object.entries(D).forEach(([pg, d]) => { const n = d.added.length + d.edited.length + d.removed.length; const a = $(`.nav a[data-p="${pg}"]`); if (n && a) a.insertAdjacentHTML('beforeend', `<span class="fpdot" title="${n} change(s) by you">${n}</span>`); });
+  const d = D[page]; if (!d) return;
+  $$('#page tbody tr').forEach(tr => {
+    const el = tr.dataset.id !== undefined ? tr : tr.querySelector('[data-id],[data-n]'); if (!el) return;
+    const k = String(el.dataset.id ?? el.dataset.n), st = d.added.includes(k) ? 'new' : d.edited.includes(k) ? 'mod' : null;
+    const td = tr.querySelector('td'); if (!st || !td) return;
+    tr.classList.add('fp-' + st); td.insertAdjacentHTML('afterbegin', `<span class="fpm ${st}" title="${st === 'new' ? 'Added by you' : 'Changed by you'}">${FOOT_SVG}</span>`);
+  });
+}
+function eyeBtn() { const n = Math.max(0, (S.fp || []).length - (S.fpSeen || 0)); return `<button class="eyebtn ${fpMark ? 'mark' : ''}" data-act="fp" title="Footprints — your activity trail and changes" aria-label="Footprints${n ? `, ${n} new` : ''}">${EYE_SVG}<b class="eyebadge" ${n ? '' : 'hidden'}>${n > 99 ? '99+' : n}</b></button>`; }
+function eyePing() {
+  const b = $('.eyebtn'); if (!b) return; const n = Math.max(0, (S.fp || []).length - (S.fpSeen || 0)), bd = b.querySelector('.eyebadge');
+  if (fpOpen) { S.fpSeen = (S.fp || []).length; bd.hidden = true; } else { bd.hidden = !n; bd.textContent = n > 99 ? '99+' : n; }
+  b.classList.remove('ping'); void b.offsetWidth; b.classList.add('ping'); clearTimeout(eyePing.t); eyePing.t = setTimeout(() => b.classList.remove('ping'), 1300);
+}
+function fpRender() {
+  let p = $('#fp-panel'); if (!p) { p = document.createElement('aside'); p.id = 'fp-panel'; p.setAttribute('aria-label', 'Footprints'); document.body.appendChild(p); }
+  if (!fpOpen) { p.classList.remove('open'); return; }
+  S.fpSeen = (S.fp || []).length; const b = $('.eyebtn .eyebadge'); if (b) b.hidden = true;
+  const D = fpDiff(), list = (S.fp || []).filter(f => fpFilter === 'all' || f.kind === fpFilter || (fpFilter === 'cfg' && f.kind === 'del'));
+  const chips = Object.entries(D).filter(([, d]) => d.added.length + d.edited.length + d.removed.length).map(([pg, d]) => `<button class="fpchip" data-act="fp-go" data-p="${pg}" title="${esc([...d.added.map(x => '+ ' + x), ...d.edited.map(x => '~ ' + x), ...d.removed.map(x => '− ' + x)].join('\n'))}"><b>${esc(d.label)}</b>${d.added.length ? `<span class="a">+${d.added.length}</span>` : ''}${d.edited.length ? `<span class="m">~${d.edited.length}</span>` : ''}${d.removed.length ? `<span class="r">−${d.removed.length}</span>` : ''}</button>`).join('');
+  p.innerHTML = `<div class="fph"><span class="fpeye">${EYE_SVG}</span><div><b>Footprints</b><div class="muted">${esc(S.cfg.hostname)} · ${esc(MODELS[S.model].name)}</div></div><span class="grow"></span><button class="btn sm" data-act="fp" aria-label="Close footprints">✕</button></div>
+    <label class="fptog"><button class="fsw2 ${fpMark ? 'on' : ''}" data-act="fp-mark" aria-pressed="${fpMark}"><i></i></button><span>Show change markers<small>Footprint badges on rows you added or changed, counts in the menu</small></span></label>
+    <h4>Changes from factory default</h4><div class="fpchips">${chips || '<span class="muted">No changes yet — this device is at factory defaults.</span>'}</div>
+    <h4>Activity trail <span class="muted">(${(S.fp || []).length})</span></h4>
+    <div class="fpfilt" role="group" aria-label="Filter">${[['all', 'All'], ['cfg', 'Config'], ['cli', 'CLI'], ['nav', 'Pages'], ['sys', 'System']].map(([k, l]) => `<button class="${fpFilter === k ? 'on' : ''}" data-act="fp-filter" data-f="${k}">${l}</button>`).join('')}</div>
+    <ol class="fplist">${list.slice(0, 200).map(f => `<li class="k-${f.kind}${f.page && pagesFor()[f.page] ? ' go' : ''}" ${f.page && pagesFor()[f.page] ? `data-act="fp-go" data-p="${f.page}"` : ''}><span class="fpi">${FP_KIND[f.kind] ? FP_KIND[f.kind][0] : '•'}</span><span class="fpm2">${esc(f.msg)}<small>${f.t.slice(11)} · ${FP_KIND[f.kind] ? FP_KIND[f.kind][1] : f.kind}${f.page && TITLES()[f.page] ? ' · ' + esc(TITLES()[f.page]) : ''}</small></span></li>`).join('') || '<li class="muted">No footprints yet.</li>'}</ol>
+    <div class="fpfoot"><button class="btn sm" data-act="fp-clear">Clear trail</button><span class="muted">Markers compare against factory defaults</span></div>`;
+  p.classList.add('open');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && fpOpen) { fpOpen = false; fpRender(); } });
 
 // ---------- pages ----------
 const PAGES = {
@@ -484,7 +556,18 @@ document.addEventListener('click', e => {
   const pol = () => S.cfg.policies.find(p => p.id === +d.id);
   switch (a) {
     case 'nav': navOpen = !navOpen; $('.shell')?.classList.toggle('open', navOpen); break;
-    case 'go': page = d.p; navOpen = false; render(); break;
+    case 'go': page = d.p; navOpen = false; render(); foot('nav', `Visited ${TITLES()[d.p] || d.p}`, d.p); break;
+    case 'fp': fpOpen = !fpOpen; if (fpOpen && aiOpen) { aiOpen = false; aiPanelRender(); } fpRender(); eyePing(); break;
+    case 'ai-open': aiOpen = !aiOpen; if (aiOpen) { if (fpOpen) { fpOpen = false; fpRender(); } aiHealth = null; aiPanelRender(); aiCheck(); setTimeout(() => $('#aiq')?.focus(), 30); } else aiPanelRender(); break;
+    case 'ai-tool': aiTool = d.t; localStorage.setItem('fwemu.aipanel', aiTool); aiPanelRender(); break;
+    case 'ai-send': aiAsk(($('#aiq') || {}).value); break;
+    case 'ai-chip': aiAsk(d.q); break;
+    case 'ai-clear': aiChats[S.model] = []; aiPanelRender(); break;
+    case 'ai-copy': { const c = (aiChats[S.model] || [])[+d.i]; if (c && navigator.clipboard) navigator.clipboard.writeText(c.a).then(() => toast('Copied'), () => toast('Copy failed')); break; }
+    case 'fp-mark': fpMark = !fpMark; localStorage.setItem('fwemu.fpmark', fpMark ? '1' : '0'); $('.eyebtn')?.classList.toggle('mark', fpMark); fpApply(); fpRender(); break;
+    case 'fp-filter': fpFilter = d.f; fpRender(); break;
+    case 'fp-go': if (pagesFor()[d.p]) { page = d.p; render(); } break;
+    case 'fp-clear': if (confirm('Clear the activity trail for this device? (Change markers are not affected.)')) { S.fp = []; S.fpSeen = 0; save(); fpRender(); eyePing(); } break;
     case 'navg': navCollapsed.has(d.g) ? navCollapsed.delete(d.g) : navCollapsed.add(d.g); t.parentElement.classList.toggle('collapsed'); break;
     case 'theme': setTheme(theme() === 'dark' ? 'light' : 'dark'); render(); break;
     case 'logout': authed = false; sessionStorage.removeItem('fwemu.auth'); render(); break;
@@ -531,13 +614,115 @@ function startCli() {
   out.textContent = V().cli.banner(); pr.textContent = prompt();
   t.onclick = () => inp.focus(); if (!matchMedia('(pointer:coarse)').matches) inp.focus();
   inp.onkeydown = e => {
-    if (e.key === 'Enter') { const v = inp.value; out.textContent += prompt() + v + '\n'; inp.value = ''; if (v.trim()) { cli.hist.push(v); cli.hi = cli.hist.length; } const r = execCli(v); if (r) out.textContent += r + '\n'; pr.textContent = prompt(); t.scrollTop = t.scrollHeight; }
+    if (e.key === 'Enter') { const v = inp.value; out.textContent += prompt() + (/password/i.test(pr.textContent) ? '' : v) + '\n'; inp.value = ''; if (v.trim()) { cli.hist.push(v); cli.hi = cli.hist.length; foot('cli', maskCmd(v, pr.textContent), ''); } if (aiCmd(v, pr.textContent, out, t)) { pr.textContent = prompt(); t.scrollTop = t.scrollHeight; return; } const r = execCli(v); if (r) out.textContent += r + '\n'; pr.textContent = prompt(); t.scrollTop = t.scrollHeight; }
     else if (e.key === '?' && V().cli.help) { e.preventDefault(); out.textContent += prompt() + inp.value + '?\n' + V().cli.help(inp.value) + '\n'; t.scrollTop = t.scrollHeight; }
     else if (e.key === 'Tab' && V().cli.complete) { e.preventDefault(); const r = V().cli.complete(inp.value); if (r.list) { out.textContent += prompt() + inp.value + '\n' + r.list + '\n'; t.scrollTop = t.scrollHeight; } if (r.value !== undefined) inp.value = r.value; }
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (cli.hi > 0) inp.value = cli.hist[--cli.hi]; }
     else if (e.key === 'ArrowDown') { e.preventDefault(); inp.value = cli.hist[++cli.hi] || ''; }
   };
 }
+
+
+// ---------- AI assistants: shell-gpt (sgpt) and vity via the local bridge (tools/ai-bridge.py) ----------
+const AI_URL = () => (localStorage.getItem('fwemu.aibridge') || 'http://127.0.0.1:8181').replace(/\/$/, '');
+const AI_HELP = `AI assistants (shell-gpt / vity) — answers come from your local tools, nothing is executed for you.
+  sgpt <question>      ask shell-gpt          e.g.  sgpt how do I allow SSH from LAN to DMZ?
+  vity <question>      ask vity               e.g.  vity explain the last error
+  ai <question>        ask the default tool
+  ai status            check the bridge and which tools are installed
+  ai use sgpt|vity     choose the default tool for 'ai'
+  ai bridge <url>      bridge address (now: ${AI_URL()})
+Setup: run  python3 tools/ai-bridge.py  in the project folder (see README → AI assistants).`;
+const AI_DOWN = () => `✖ AI bridge not reachable at ${AI_URL()}
+  Start it in a terminal from the project folder:   python3 tools/ai-bridge.py
+  (The emulator page must be opened from http://localhost:8180 or an origin listed in EMULAB_AI_ORIGINS.)`;
+async function aiFetch(path, body) {
+  const r = await fetch(AI_URL() + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EmulatorLab': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  return r.json();
+}
+function aiPrompt(q, pr, termText) {
+  const m = MODELS[S.model], recent = termText.split('\n').slice(-40).join('\n').slice(-4000);
+  return `You are a network security instructor helping a student who is practising on a firewall CLI emulator.
+Device: ${m.name} (${V().label}), firmware ${V().fw.replace(' (emulated)', '')}. Hostname: ${S.cfg.hostname}.
+The student is at ${/^(CLI prompt|web GUI page)/.test(pr) ? pr : `this CLI prompt: "${pr.trim()}"`}
+Recent context (most recent last):
+-----
+${recent}
+-----
+Question: ${q}
+
+Answer concisely. When commands are needed, give the exact ${V().label} CLI commands to type (or GUI steps if the student is in the web GUI), one per line, in the order to enter them. Do not give Linux shell commands unless asked.`;
+}
+// Returns true when the line was an AI command (handled asynchronously).
+function aiCmd(line, pr, out, term) {
+  const mm = /^\s*(sgpt|vity|ai)(?:\s+([\s\S]*))?$/i.exec(line);
+  if (!mm || /password/i.test(pr)) return false;
+  const cmd = mm[1].toLowerCase(), q = (mm[2] || '').trim();
+  const print = s => { out.textContent += s + '\n'; term.scrollTop = term.scrollHeight; };
+  if (!q || /^(help|-h|--help|\?)$/i.test(q)) { print(AI_HELP); return true; }
+  if (cmd === 'ai' && /^use\s+/i.test(q)) { const t = q.split(/\s+/)[1]; if (!['sgpt', 'vity'].includes(t)) { print('usage: ai use sgpt|vity'); return true; } localStorage.setItem('fwemu.aitool', t); print(`default AI tool: ${t}`); return true; }
+  if (cmd === 'ai' && /^bridge\b/i.test(q)) { const u = q.split(/\s+/)[1]; if (!u || !/^https?:\/\//.test(u)) { print(`bridge: ${AI_URL()}\nusage: ai bridge http://127.0.0.1:8181`); return true; } localStorage.setItem('fwemu.aibridge', u); print(`AI bridge set to ${AI_URL()}`); return true; }
+  const termText = out.textContent;
+  (async () => {
+    let health;
+    try { health = await aiFetch('/health'); } catch (e) { print(AI_DOWN()); return; }
+    const have = health.tools || {};
+    if (cmd === 'ai' && /^status$/i.test(q)) { print(`AI bridge: ${AI_URL()} (connected)\n  sgpt: ${have.sgpt || 'not installed'}\n  vity: ${have.vity || 'not installed'}\n  default for 'ai': ${localStorage.getItem('fwemu.aitool') || 'first installed'}`); return; }
+    let tool = cmd;
+    if (cmd === 'ai') { const pref = localStorage.getItem('fwemu.aitool'); tool = pref && have[pref] ? pref : have.sgpt ? 'sgpt' : have.vity ? 'vity' : 'sgpt'; }
+    if (!have[tool]) { print(`✖ ${tool} is not installed on the bridge machine (pipx install ${tool === 'sgpt' ? 'shell-gpt' : 'vity'}), then restart the bridge.`); return; }
+    print(`⏳ asking ${tool}…`);
+    try {
+      const r = await aiFetch('/ask', { tool, prompt: aiPrompt(q, pr, termText) });
+      print(r.ok ? `┌─ ${tool} ───────────────────────────────\n${r.output || '(no answer)'}\n└─ suggestions only: type the commands yourself` : `✖ ${tool}: ${r.error}`);
+    } catch (e) { print(AI_DOWN()); }
+  })();
+  return true;
+}
+
+
+// ---------- Ask AI panel (top-bar button) ----------
+let aiOpen = false, aiTool = localStorage.getItem('fwemu.aipanel') || 'auto', aiBusy = false, aiHealth = null;
+const aiChats = {}; // per model: [{q, a, tool, ok, t}]
+const AI_SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="s1" d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path class="s2" d="M19 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+const aiBtn = () => `<button class="aibtn" data-act="ai-open" title="Ask AI (shell-gpt / vity)" aria-label="Ask AI">${AI_SPARK}<span>Ask AI</span></button>`;
+function aiContext() {
+  const tout = document.getElementById('tout'), pr = document.getElementById('pr');
+  if (tout && pr && tout.offsetParent !== null) return { where: `CLI prompt "${pr.textContent.trim()}"`, recent: tout.textContent };
+  const pg = document.getElementById('page'), txt = pg ? pg.innerText.replace(/\n{2,}/g, '\n') : '';
+  return { where: `web GUI page "${TITLES()[page] || page}"`, recent: 'Visible page content:\n' + txt };
+}
+function aiPanelRender() {
+  let p = $('#ai-panel'); if (!p) { p = document.createElement('aside'); p.id = 'ai-panel'; p.setAttribute('aria-label', 'Ask AI'); document.body.appendChild(p); }
+  if (!aiOpen) { p.classList.remove('open'); return; }
+  const chat = aiChats[S.model] || [], h = aiHealth;
+  const status = !h ? '<span class="aidot wait"></span>Checking bridge…' : h.down ? `<span class="aidot bad"></span>Bridge offline — run <code>python3 tools/ai-bridge.py</code>` : `<span class="aidot ok"></span>Bridge connected · sgpt ${h.tools.sgpt ? '✔' : '✖'} · vity ${h.tools.vity ? '✔' : '✖'}`;
+  const ctx = aiContext();
+  const chips = ['Explain this screen', 'What should I configure next?', 'Explain my last error', `How do I allow SSH from LAN to DMZ on this ${MODELS[S.model].name}?`];
+  p.innerHTML = `<div class="fph"><span class="aiico">${AI_SPARK}</span><div><b>Ask AI</b><div class="muted">${esc(MODELS[S.model].name)} · ${esc(ctx.where)}</div></div><span class="grow"></span><button class="btn sm" data-act="ai-open" aria-label="Close Ask AI">✕</button></div>
+    <div class="aistat">${status}</div>
+    <div class="fpfilt aitools" role="group" aria-label="AI tool">${[['auto', 'Auto'], ['sgpt', 'shell-gpt'], ['vity', 'vity']].map(([k, l]) => `<button class="${aiTool === k ? 'on' : ''}" data-act="ai-tool" data-t="${k}">${l}</button>`).join('')}</div>
+    <div class="aimsgs" id="aimsgs">${chat.length ? chat.map((c, i) => `<div class="aiq">${esc(c.q)}</div><div class="aia ${c.ok === false ? 'err' : ''}">${c.a === null ? '<span class="aityping"><i></i><i></i><i></i></span>' : `<pre>${esc(c.a)}</pre>`}<div class="aimeta">${c.tool ? esc(c.tool) + ' · ' : ''}${c.t}${c.a && c.ok !== false ? ` · <button class="aicopy" data-act="ai-copy" data-i="${i}">Copy</button>` : ''}</div></div>`).join('') : `<div class="aiempty">Ask about this device, the page you're on, or the CLI. Answers are suggestions only — nothing is run for you.</div><div class="aichips">${chips.map(c => `<button data-act="ai-chip" data-q="${esc(c)}">${esc(c)}</button>`).join('')}</div>`}</div>
+    <form class="aiform" id="aiform" onsubmit="return false"><textarea id="aiq" rows="3" placeholder="Ask about this firewall… (Ctrl+Enter to send)" aria-label="Question"></textarea><div class="row"><span class="muted aihint">Context: device, ${ctx.where.startsWith('CLI') ? 'CLI prompt + recent output' : 'current page'}</span><span class="grow"></span>${chat.length ? '<button type="button" class="btn sm" data-act="ai-clear">Clear</button>' : ''}<button class="btn sm pri" data-act="ai-send" ${aiBusy ? 'disabled' : ''}>${aiBusy ? 'Asking…' : 'Ask ✦'}</button></div></form>`;
+  p.classList.add('open'); const m = $('#aimsgs'); if (m) m.scrollTop = m.scrollHeight;
+}
+async function aiCheck() { try { aiHealth = await aiFetch('/health'); if (!aiHealth.ok) aiHealth = { down: true }; } catch (e) { aiHealth = { down: true }; } if (aiOpen) aiPanelRender(); }
+async function aiAsk(q) {
+  q = (q || '').trim(); if (!q || aiBusy) return;
+  const chat = aiChats[S.model] = aiChats[S.model] || [], item = { q, a: null, tool: '', t: ts().slice(11) }; chat.push(item);
+  aiBusy = true; aiPanelRender(); foot('cli', `Asked AI: ${q}`, '');
+  try {
+    const h = await aiFetch('/health'); aiHealth = h; const have = h.tools || {};
+    const tool = aiTool !== 'auto' ? aiTool : have.sgpt ? 'sgpt' : have.vity ? 'vity' : 'sgpt'; item.tool = tool;
+    if (!have[tool]) { item.ok = false; item.a = `${tool} is not installed on the bridge machine.\nInstall it:  pipx install ${tool === 'sgpt' ? 'shell-gpt' : 'vity'}  — then restart the bridge.`; }
+    else { const c = aiContext(); const r = await aiFetch('/ask', { tool, prompt: aiPrompt(q, c.where, c.recent) }); item.ok = !!r.ok; item.a = r.ok ? (r.output || '(no answer)') : r.error; }
+  } catch (e) { aiHealth = { down: true }; item.ok = false; item.a = AI_DOWN(); }
+  aiBusy = false; aiPanelRender();
+}
+document.addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'aiq' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); aiAsk(e.target.value); }
+  if (e.key === 'Escape' && aiOpen) { aiOpen = false; aiPanelRender(); }
+});
 
 // Append text to an open CLI console (used for streamed output such as debug traces).
 function cliPrint(text) { const out = $('#tout'), t = $('#term'); if (!out) return false; out.textContent += text + '\n'; t.scrollTop = t.scrollHeight; return true; }

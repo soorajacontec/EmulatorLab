@@ -33,6 +33,8 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 - **Live traffic simulation:** traffic and event logs, session counters, and CPU, memory and session graphs.
 - **Animated device view:** a front-panel drawing of the selected model with blinking port LEDs. Live flows are drawn as arcs between ingress and egress ports; denied flows stop with ✕. Zoom in, zoom out and Fit controls.
 - **Policy tester:** trace a packet through routing and the rule base.
+- **Footprints (👁 eye button):** an activity trail of your changes, commands and page visits, plus optional change markers on everything you added or edited.
+- **AI help in every CLI:** ask shell-gpt or vity with `sgpt …`, `vity …` or `ai …` (see [AI assistants](#ai-assistants-shell-gpt-and-vity)).
 - **Backup and restore:** save the configuration as JSON and load it back.
 - **Light and dark themes**, responsive layout, and an installable offline PWA.
 
@@ -109,6 +111,51 @@ show access-list
 
 ---
 
+## AI assistants (shell-gpt and vity)
+
+Use the **✦ Ask AI** button in the top bar of any device, which opens a chat panel with tool choice, quick questions and Copy buttons, or type in any emulator CLI. Both ask a local AI terminal assistant for help: [shell-gpt](https://github.com/TheR1D/shell_gpt) (`sgpt`) or [vity](https://pypi.org/project/vity/). Your question is sent with the device type, the current prompt and your recent terminal output. The answer then comes back as the exact commands for *that* firewall.
+
+```text
+FGT-60F # sgpt how do I allow SSH from LAN to the DMZ web server?
+FGT-60F # vity why did my last command fail?
+ciscoasa# ai show me how to permit https to WEB-SERVER
+ciscoasa# ai status          # bridge + installed tools
+ciscoasa# ai use vity        # default tool for "ai"
+```
+
+Answers are **suggestions only**. Nothing is executed for you, so you still type the commands, which is the point of the training.
+
+### Setup
+
+1. Install and configure one or both tools (each needs its own API key or a local model such as Ollama):
+   ```bash
+   pipx install shell-gpt   # then run: sgpt "hello"   (asks for your OpenAI key on first run)
+   pipx install vity        # then run: vity config    (choose provider / key)
+   ```
+2. Start the local bridge from the project folder, next to the web server:
+   ```bash
+   python3 tools/ai-bridge.py      # listens on http://127.0.0.1:8181
+   ```
+3. Open the emulator at `http://localhost:8180`, open a CLI and type `ai status`.
+
+The browser can't run programs on your computer, so `tools/ai-bridge.py` (Python standard library only) passes questions to `sgpt` / `vity`. How it stays safe:
+- It listens on `127.0.0.1` only.
+- It only answers the emulator's own origin, so other websites can't use it.
+- It can only run those two tools.
+- Your question is passed as a single argument, never through a shell.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `EMULAB_AI_PORT` | `8181` | Bridge port |
+| `EMULAB_AI_ORIGINS` | – | Extra allowed origins, for example `https://<user>.github.io` |
+| `EMULAB_SGPT_CMD` | `sgpt` | Command used for shell-gpt |
+| `EMULAB_VITY_CMD` | `vity chat` | Command used for vity |
+| `EMULAB_AI_TIMEOUT` | `120` | Seconds before a request is abandoned |
+
+If the emulator runs on another host or port, point it at the bridge with `ai bridge http://127.0.0.1:8181`, and add the page's origin to `EMULAB_AI_ORIGINS`.
+
+> **Privacy:** questions, plus your recent terminal output on that device, are sent to whatever AI provider `sgpt`/`vity` is configured to use. Use a local model if that matters to you.
+
 ## Project structure
 
 ```text
@@ -119,6 +166,8 @@ EmulatorLab/
 ├── sw.js               # Service worker (offline cache; bump CACHE when files change)
 ├── manifest.json       # PWA manifest
 ├── icon*.png / icon.svg
+├── tools/
+│   └── ai-bridge.py    # Local bridge to shell-gpt / vity (optional)
 ├── vendors/
 │   ├── fortinet.js     # FortiGate: models, defaults, FortiOS CLI schemas, web GUI
 │   ├── paloalto.js     # Palo Alto: zones, PAN-OS CLI
