@@ -38,6 +38,52 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 - **Backup and restore:** save the configuration as JSON and load it back.
 - **Light and dark themes**, responsive layout, and an installable offline PWA.
 
+### Virtual Network
+
+The **Virtual Network** tab (first tab on the home page) is a topology builder. Start from a **Home** or **Enterprise** template, or a blank canvas, then:
+
+- **Add devices:** pick *New devices* (PC, laptop, phone, Smart TV, console, printer, server, IP phone, plus generic home and enterprise network gear such as routers, switches, APs, firewalls, load balancers, IDS/IPS) or *Existing devices* (any emulated model from the other tabs).
+- **Cable them:** click **🔗 Connect**, then click two devices. Drag devices to arrange them; select a cable or device to edit it in the inspector.
+- **Configure:** end devices take a static IP or **DHCP**; routers, firewalls and gateways take an IP per interface, an optional DHCP server per interface and a default route.
+- **Test:** the *Connectivity test* bar pings any IP and highlights the path hop by hop. Power a device off to see how the path changes.
+- **Open the real console** of an existing device from the inspector.
+
+The simulation covers connectivity only: Layer-2 forwarding through switches, APs and hubs, Layer-3 routing, DHCP and an Internet cloud. Firewall rules and ACLs set inside a device emulator are not applied to lab traffic. Networks are saved in your browser.
+
+### Switches (Layer 2)
+
+Open the **Switches** tab on the home page. Six vendors share one Layer-2 engine (ports, access/trunk modes, VLANs, MAC table, management IP, STP mode) with a vendor-style CLI and web GUI:
+
+| Vendor | Example models | CLI dialect |
+|---|---|---|
+| Cisco | Catalyst 1000, 9200L, 9300 | IOS (`enable`, `configure terminal`, `switchport …`) |
+| Aruba | 2540, 2930F, 3810M (AOS-S) | ProCurve (`vlan 10` → `untagged 1-4`) |
+| HP / HPE | 2530, 2920 | ProCurve |
+| D-Link | DGS-1210, DGS-1510 | `create vlan … tag …`, `config vlan … add untagged …` |
+| TP-Link | TL-SG2008, SG2210P, SG3428, SG3452 | JetStream (`switchport general allowed vlan … untagged`) |
+| Ruijie | RG-S1960, S2910, S5310, NBS3100 | RGOS (IOS-like) |
+
+Add another vendor with `registerVendor(key, { category: 'switch', … })` — see `vendors/switches.js`.
+
+### Other network devices
+
+The home page also has tabs for **Access Points, WAPs, TAPs, Routers, Wireless, Modems, Bridges, Gateways, Repeaters, Hubs, Load Balancers and IDS/IPS**. They share one table-driven appliance engine (`vendors/devices.js`): a web GUI with live status and device-specific tables, plus a simple CLI (`show`, `set`, `add`, `del`, `save`, `reboot`, `help`).
+
+| Type | Vendors / examples | What you can practise |
+|---|---|---|
+| Router | Cisco, Juniper, MikroTik, TP-Link Omada, Ubiquiti EdgeRouter | Interface IPs, static routes, OSPF, ACLs; `ping` / `traceroute` follow the live routing table |
+| Wireless | Cisco, Aruba, Ubiquiti UniFi, TP-Link Omada (APs and controllers) | SSIDs and security, radios and channels, clients, controller-managed APs |
+| Access Point | Cisco Meraki, Juniper Mist, Huawei AirEngine, Ruijie Reyee, FortiAP | Cloud-managed, enterprise and outdoor APs: SSIDs, radios (incl. 6 GHz), channels, clients |
+| WAP | Cisco Business, Netgear, D-Link, Ruckus | Standalone access point: SSIDs, radios, channels, clients |
+| TAP | Gigamon, Garland, Keysight | Passive / aggregation / regeneration / filtering modes, monitor-port mapping, oversubscription drops |
+| Modem | Huawei ONT, TP-Link DSL, ARRIS DOCSIS | Line sync, SNR/optical power, bridge vs PPPoE router mode, retrain |
+| Bridge | Ubiquiti, MikroTik | STP, ageing, learned MACs, MAC filters |
+| Gateway | Zyxel, Grandstream | WAN/LAN, DHCP pool and leases, NAT, port forwards |
+| Repeater | TP-Link, Netgear | Upstream SSID, RSSI, extender vs AP mode, client list |
+| Hub | Netgear, D-Link | One collision domain, utilisation, collision counters |
+| Load balancer | F5, Kemp, HAProxy | Virtual servers, pools, algorithms, health checks that flap |
+| IDS / IPS | Suricata, Snort, TippingPoint | IDS vs inline IPS, rules, live alerts, drop counters |
+
 ### FortiGate highlights
 
 **CLI (FortiOS-style)**

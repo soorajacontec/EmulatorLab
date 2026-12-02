@@ -132,12 +132,13 @@ function simulateTick() {
   const svcs = [['tcp', 443, 'HTTPS'], ['tcp', 80, 'HTTP'], ['udp', 53, 'DNS'], ['icmp', 0, 'PING'], ['tcp', 22, 'SSH'], ['tcp', 3389, 'RDP']];
   const [proto, port, svc] = pick(svcs);
   const src = lan ? n2ip((ip2n(lan.ip) & 0xFFFFFF00) + rnd(10, 200)) : '192.168.1.50';
-  runFlow({ src, dst: pick(['8.8.8.8', '1.1.1.1', '142.250.74.46', '151.101.1.69', '10.10.10.10', '172.16.4.4']), proto, port, svc }, true);
+  if (!V().noFlow) runFlow({ src, dst: pick(['8.8.8.8', '1.1.1.1', '142.250.74.46', '151.101.1.69', '10.10.10.10', '172.16.4.4']), proto, port, svc }, true);
   const f = S.flow, push = (a, v, max = 40) => { a.push(v); if (a.length > max) a.shift(); };
   const last = x => x[x.length - 1];
   push(f.cpu, Math.max(3, Math.min(95, last(f.cpu) + rnd(-6, 6)))); push(f.mem, Math.max(20, Math.min(90, last(f.mem) + rnd(-2, 2))));
   push(f.ses, Math.max(5, last(f.ses) + rnd(-8, 9))); push(f.bw, Math.max(1, Math.min(100, last(f.bw) + rnd(-9, 9))));
   S.cfg.interfaces.forEach(i => { if (i.link && i.status === 'up') { i.rx += rnd(1e3, 9e4); i.tx += rnd(1e3, 9e4); } });
+  if (V().onTick) V().onTick();
   save();
 }
 
@@ -161,6 +162,7 @@ function render() {
   document.body.dataset.vendor = S.model && MODELS[S.model] ? MODELS[S.model].v : '';
   document.body.dataset.authed = S.model && authed && !booting ? '1' : '';
   if (!S.model || !authed) { aiOpen = false; const aip = document.getElementById('ai-panel'); if (aip) aip.classList.remove('open'); fpOpen = false; const fpp = document.getElementById('fp-panel'); if (fpp) fpp.classList.remove('open'); }
+  if (!S.model && window.LAB && LAB.id) return LAB.render();
   if (!S.model) return renderSelect();
   if (booting) return;
   if (!authed) return renderLogin();
@@ -168,7 +170,7 @@ function render() {
   if (!pagesFor()[page] || (page === 'zones' && !zoned())) page = 'dashboard';
   app.innerHTML = `<div class="shell ${navOpen ? 'open' : ''}">
   <div class="scrim" data-act="nav"></div>
-  <aside class="side"><div class="brand"><img src="icon.svg" alt=""><div>FW Emulator<br><span style="font-weight:400;font-size:11px;opacity:.7">${esc(m.name)}</span></div></div>
+  <aside class="side"><div class="brand"><img src="icon.svg" alt=""><div>Emulator Lab<br><span style="font-weight:400;font-size:11px;opacity:.7">${esc(m.name)}</span></div></div>
   <nav class="nav">${NAV().map(([g, items]) => `<div class="nav-grp${navCollapsed.has(g) && !items.some(([k]) => k === page) ? ' collapsed' : ''}"><div class="nav-g" data-act="navg" data-g="${esc(g)}">${g}</div>${items.map(([k, ic, l]) => `<a data-act="go" data-p="${k}" class="${page === k ? 'act' : ''}"><span style="width:18px;text-align:center">${ic}</span>${l}</a>`).join('')}</div>`).join('')}</nav></aside>
   <section class="main"><header class="top"><button class="btn burger" data-act="nav" aria-label="Menu">☰</button><span class="hn">${esc(S.cfg.hostname)}</span><span class="muted hide-m">· ${esc(TITLES()[page])}</span><span class="grow"></span>${aiBtn()}${V().topbar ? V().topbar() : ''}
   <button class="btn sm" data-act="theme" title="Toggle dark / light">${theme() === 'dark' ? '☀ Light' : '☾ Dark'}</button><button class="btn sm" data-act="logout">Logout</button>${eyeBtn()}<button class="pwr on" data-act="pwroff" title="Power off ${esc(m.name)}" aria-label="Power off ${esc(m.name)}">${PWR_SVG}</button></header>
@@ -184,22 +186,66 @@ function renderPage() {
 }
 
 // ---------- model select / boot / login ----------
-function renderSelect() {
-  app.innerHTML = `<div class="center"><div class="hero"><h1>Firewall Emulator Lab</h1><p class="muted">Press the power button on a platform to boot it. Unofficial training emulator — not affiliated with any vendor. Specs are approximate.</p></div>
-  ${Object.entries(VENDORS).map(([vk, vd]) => `<h2 class="vendor-h">${vd.label}</h2><div class="models">${Object.entries(MODELS).filter(([, m]) => m.v === vk).map(([id, m]) => `<div class="mcard" data-id="${id}"><button class="pwr" data-act="pwr" data-id="${id}" title="Power on ${m.name}" aria-label="Power on ${m.name}">${PWR_SVG}</button><h3>${m.name}</h3><div class="muted">${m.cls} · ${m.ports.length} ports${parked(id) ? ' · <span class="saved">saved config</span>' : ''}</div>
+// Device categories shown as tabs on the home page. A vendor file joins one by passing
+// `category: '<key>'` to registerVendor() (default 'firewall'). Categories with no vendor
+// yet show a "coming soon" panel, so adding switches later only needs a new vendor file.
+const CATEGORIES = [
+  { key: 'lab', label: 'Virtual Network', icon: '🕸', noun: 'virtual network', blurb: 'Build a topology from existing and new devices.' },
+  { key: 'firewall', label: 'Firewalls', icon: '🛡', noun: 'firewall', blurb: 'Zone and policy based security gateways with NAT, VPN and UTM.' },
+  { key: 'switch', label: 'Switches', icon: '🔀', noun: 'switch', blurb: 'Layer 2/3 switching: VLANs, trunks, STP, port security and routing.' },
+  { key: 'router', label: 'Routers', icon: '🧭', noun: 'router', blurb: 'Static and dynamic routing, WAN edge and tunnels.' },
+  { key: 'wireless', label: 'Wireless', icon: '📶', noun: 'wireless device', blurb: 'Access points and wireless controllers.' },
+  { key: 'ap', label: 'Access Points', icon: '📶', noun: 'access point', blurb: 'Cloud-managed, enterprise and outdoor access points.' },
+  { key: 'wap', label: 'WAPs', icon: '📡', noun: 'wireless access point', blurb: 'Standalone wireless access points (WAP).' },
+  { key: 'tap', label: 'TAPs', icon: '🔍', noun: 'network TAP', blurb: 'Passive and active network TAPs that copy traffic to monitoring tools.' },
+  { key: 'modem', label: 'Modems', icon: '📠', noun: 'modem', blurb: 'DSL, cable and fibre (ONT) modems.' },
+  { key: 'bridge', label: 'Bridges', icon: '🌉', noun: 'bridge', blurb: 'Transparent and wireless Layer-2 bridges.' },
+  { key: 'gateway', label: 'Gateways', icon: '🚪', noun: 'gateway', blurb: 'Residential, VoIP and access gateways.' },
+  { key: 'repeater', label: 'Repeaters', icon: '🔁', noun: 'repeater', blurb: 'Wi-Fi range extenders and repeaters.' },
+  { key: 'hub', label: 'Hubs', icon: '🔌', noun: 'hub', blurb: 'Shared-media repeating hubs (one collision domain).' },
+  { key: 'loadbalancer', label: 'Load Balancers', icon: '⚖', noun: 'load balancer', blurb: 'Application delivery controllers with virtual servers and pools.' },
+  { key: 'ids', label: 'IDS / IPS', icon: '🕵', noun: 'IDS/IPS sensor', blurb: 'Intrusion detection and prevention sensors with rule sets and alerts.' }
+];
+const vCat = vk => VENDORS[vk].category || 'firewall';
+let homeCat = localStorage.getItem('emu.cat') || 'firewall', homeVendor = '', homeQ = '';
+function modelCard(id, m, vd) {
+  const specs = vd.homeSpecs ? vd.homeSpecs(m) : [['Firewall', m.fw], [vd.ipsLabel || 'IPS', m.ips], ['IPsec VPN', m.vpn], ['Sessions', m.sess]];
+  return `<div class="mcard" data-id="${id}"><button class="pwr" data-act="pwr" data-id="${id}" title="Power on ${m.name}" aria-label="Power on ${m.name}">${PWR_SVG}</button><h3>${m.name}</h3><div class="muted">${m.cls} · ${m.ports.length} ports${parked(id) ? ' · <span class="saved">saved config</span>' : ''}</div>
   <div class="chassis">${m.ports.slice(0, 24).map(p => `<i class="${m.wan.includes(p) ? 'w' : ''}"></i>`).join('')}</div>
-  <div class="spec"><div class="muted">Firewall<b>${m.fw}</b></div><div class="muted">${vd.ipsLabel || 'IPS'}<b>${m.ips}</b></div><div class="muted">IPsec VPN<b>${m.vpn}</b></div><div class="muted">Sessions<b>${m.sess}</b></div></div></div>`).join('')}</div>`).join('')}
-  <div class="row" style="margin-top:20px"><button class="btn" data-act="theme">${theme() === 'dark' ? '☀' : '☾'}</button></div></div>`;
+  <div class="spec">${specs.map(([k, v]) => `<div class="muted">${k}<b>${v}</b></div>`).join('')}</div></div>`;
 }
+function renderHome() {
+  const cat = CATEGORIES.find(c => c.key === homeCat) || CATEGORIES[0];
+  const count = k => k === 'lab' ? (window.LAB ? LAB.count() : 0) : Object.values(MODELS).filter(m => vCat(m.v) === k).length;
+  const vks = Object.keys(VENDORS).filter(vk => vCat(vk) === cat.key);
+  if (homeVendor && !vks.includes(homeVendor)) homeVendor = '';
+  const q = homeQ.trim().toLowerCase();
+  const sections = vks.filter(vk => !homeVendor || vk === homeVendor).map(vk => {
+    const vd = VENDORS[vk], list = Object.entries(MODELS).filter(([, m]) => m.v === vk && (!q || `${m.name} ${m.cls} ${vd.label}`.toLowerCase().includes(q)));
+    return list.length ? `<h2 class="vendor-h">${vd.label} <span class="muted">· ${list.length}</span></h2><div class="models">${list.map(([id, m]) => modelCard(id, m, vd)).join('')}</div>` : '';
+  }).join('');
+  const body = cat.key === 'lab' && window.LAB ? LAB.homeBody() : !vks.length
+    ? `<div class="soon card"><div class="soon-ico">${cat.icon}</div><h3>${cat.label} — coming soon</h3><p class="muted">${cat.blurb}</p><p class="muted">No ${cat.noun} platforms are installed yet.</p></div>`
+    : sections || `<div class="soon card"><p class="muted">No devices match “${esc(homeQ)}”.</p></div>`;
+  app.innerHTML = `<div class="center"><div class="hero"><h1>Network Emulator Lab</h1><p class="muted">Pick a device type, then press the power button on a platform to boot it. Unofficial training emulator — not affiliated with any vendor. Specs are approximate.</p></div>
+  <div class="cats" role="tablist">${CATEGORIES.map(c => `<button class="cat${c.key === cat.key ? ' on' : ''}" role="tab" aria-selected="${c.key === cat.key}" data-act="cat" data-k="${c.key}"><span>${c.icon}</span>${c.label}<em>${count(c.key) || (c.key === 'lab' ? 'new' : 'soon')}</em></button>`).join('')}</div>
+  ${vks.length ? `<div class="hbar"><input id="hq" type="search" placeholder="Search ${cat.label.toLowerCase()}…" value="${esc(homeQ)}" aria-label="Search devices">
+  <div class="vchips">${vks.length > 1 ? [['', 'All']].concat(vks.map(vk => [vk, VENDORS[vk].label])).map(([k, l]) => `<button class="chip${k === homeVendor ? ' on' : ''}" data-act="hv" data-k="${k}">${l}</button>`).join('') : ''}</div></div>` : ''}
+  <div id="hbody" class="hbody">${body}</div>
+  <div class="row" style="margin-top:20px"><button class="btn" data-act="theme">${theme() === 'dark' ? '☀' : '☾'}</button></div></div>`;
+  const hq = $('#hq'); if (hq) hq.oninput = () => { homeQ = hq.value; const p = hq.selectionStart; renderHome(); const n = $('#hq'); n.focus(); n.setSelectionRange(p, p); };
+}
+const renderSelect = renderHome;
 function doBoot() {
   booting = true; const m = MODELS[S.model];
   const lines = V().bootLines(m);
-  app.innerHTML = `<div class="center"><div class="hero"><h1>${esc(m.name)}</h1></div><div class="boot" id="bt"></div></div>`;
-  let i = 0; const t = setInterval(() => { $('#bt').textContent += lines[i++] + '\n'; if (i >= lines.length) { clearInterval(t); setTimeout(() => { booting = false; render(); }, 600); } }, 280);
+  app.innerHTML = `<div class="center"><div class="hero"><h1>${esc(m.name)}</h1></div>${deviceImage('bootimg')}<div class="boot" id="bt"></div></div>`;
+  const ports = $$('.bootimg .dport');
+  let i = 0; const t = setInterval(() => { $('#bt').textContent += lines[i++] + '\n'; ports.forEach((p, k) => p.classList.toggle('lit', k < Math.ceil(i / lines.length * ports.length))); if (i >= lines.length) { clearInterval(t); setTimeout(() => { booting = false; render(); }, 600); } }, 280);
 }
 function renderLogin() {
   const m = MODELS[S.model];
-  app.innerHTML = `<div class="center"><form class="card login" id="lf"><h2 style="margin-bottom:4px">${esc(S.cfg.hostname)}</h2><p class="muted" style="margin:0 0 16px">${esc(m.name)} · emulated admin console</p>
+  app.innerHTML = `<div class="center">${deviceImage()}<form class="card login" id="lf"><h2 style="margin-bottom:4px">${esc(S.cfg.hostname)}</h2><p class="muted" style="margin:0 0 16px">${esc(m.name)} · emulated admin console</p>
   <label class="f"><span>Username</span><input type="text" name="u" autocomplete="username" autocapitalize="none" value="admin"></label>
   <label class="f"><span>Password</span><input type="password" name="p" autocomplete="current-password" autofocus></label>
   <button class="btn pri" style="width:100%">Login</button><div class="banner">Training emulator · default login <b>${esc(V().defaultLogin || 'admin / admin')}</b></div>
@@ -246,6 +292,7 @@ let devZoom = 1, devScroll = 0;
 // Faceplate colours per hardware family (approximate finishes; no logos).
 function devPalette(id) {
   const m = MODELS[id];
+  if (VENDORS[m.v].palette) return VENDORS[m.v].palette(id);
   if (m.v === 'pan') return { face: '#25272a', face2: '#3b3e42', top: '#4b4f54', text: '#f2f2f2', sub: '#a9afb5', acc: '#f37021', ear: '#303337' };
   if (m.v === 'sfos') return { face: '#0d192e', face2: '#1c2f52', top: '#25406b', text: '#eaf1fc', sub: '#9fb3d6', acc: '#2f7df6', ear: '#15233d' };
   if (m.v === 'pf') return { face: '#131313', face2: '#272727', top: '#353535', text: '#f1f1f1', sub: '#a3a3a3', acc: '#2c8fd6', ear: '#222' };
@@ -255,8 +302,9 @@ function devPalette(id) {
 function deviceView() {
   const m = MODELS[S.model], c = S.cfg, vm = m.cls === 'Virtual Machine', rack = /^1U/.test(m.cls), P = devPalette(S.model);
   const isSmall = i => i.role === 'mgmt' || /^(mgmt|ha|management|console)/i.test(i.name);
-  const grp = i => isSmall(i) ? 'MGMT / HA' : i.role === 'wan' ? 'WAN' : (i.role === 'dmz' || /dmz/i.test(i.name)) ? 'DMZ' : 'LAN';
-  const lbl = n => { const s = n.replace(/^(internal|port|ethernet\d+\/|Port|GigabitEthernet\d+\/|Ethernet\d+\/|igc|ix|mvneta|vtnet|Management\d+\/)/, ''); return (s && s !== n ? (/^Management/.test(n) ? 'MGMT' : /^ix/.test(n) ? 'X' + s : s) : n).toUpperCase(); };
+  const grp = i => V().portGroup ? V().portGroup(i) : isSmall(i) ? 'MGMT / HA' : i.role === 'wan' ? 'WAN' : (i.role === 'dmz' || /dmz/i.test(i.name)) ? 'DMZ' : 'LAN';
+  const lbl0 = n => { const s = n.replace(/^(internal|port|ethernet\d+\/|Port|GigabitEthernet\d+\/|Ethernet\d+\/|igc|ix|mvneta|vtnet|Management\d+\/)/, ''); return (s && s !== n ? (/^Management/.test(n) ? 'MGMT' : /^ix/.test(n) ? 'X' + s : s) : n).toUpperCase(); };
+  const lbl = n => V().portLabel ? V().portLabel(n) : lbl0(n);
   const small = c.interfaces.filter(isSmall), main = c.interfaces.filter(i => !isSmall(i));
   const two = rack && main.length > 8, PW = 34, PH = 30, G = 5;
   const EAR = rack ? 24 : 0, TOPS = rack || vm ? 0 : 16, LEFT = vm ? 26 : 300, FL = EAR, FT = TOPS + (vm ? 30 : 0);
@@ -266,8 +314,8 @@ function deviceView() {
   if (two) main.forEach((i, k) => { pos[i.name] = { x: x + Math.floor(k / 2) * (PW + G), y: k % 2 }; });
   else main.forEach(i => { const g = grp(i); if (prevG && g !== prevG) x += 12; prevG = g; pos[i.name] = { x, y: 0 }; x += PW + G; });
   const portsEnd = two ? x + Math.ceil(main.length / 2) * (PW + G) : x;
-  const VENT = rack ? 90 : 0, FR = Math.max(portsEnd + 24 + VENT, FL + (vm ? 420 : 640)), W = FR + EAR;
-  const ROW1 = FT + 46, FH = vm ? 96 : two ? 46 + PH * 2 + 4 + 26 : 46 + PH + 26, FB = FT + FH, H = FB + (rack || vm ? 4 : 8);
+  const VENT = rack ? 90 : 0, FR = Math.max(portsEnd + 24 + VENT, FL + (vm ? 600 : 640)), W = FR + EAR;
+  const ROW1 = FT + 46, FH = vm ? 120 : two ? 46 + PH * 2 + 4 + 26 : 46 + PH + 26, FB = FT + FH, H = FB + (rack || vm ? 4 : 8);
   const py = p => ROW1 + p.y * (PH + 4), cx = n => pos[n] ? pos[n].x + PW / 2 : null;
   const active = new Set(); S.logs.filter(l => l.type === 'traffic').slice(0, 12).forEach(l => { active.add(l.srcintf); active.add(l.dstintf); });
   const byRef = r => (c.interfaces.find(i => i.name === r) || c.interfaces.find(i => i.zone === r) || {}).name;
@@ -290,7 +338,7 @@ function deviceView() {
   // silkscreen group brackets over the top row
   const runs = []; c.interfaces.filter(i => pos[i.name] && !pos[i.name].y).sort((a, b) => pos[a.name].x - pos[b.name].x).forEach(i => { const g = grp(i), r = runs[runs.length - 1]; if (r && r[0] === g) r[1].push(pos[i.name].x); else runs.push([g, [pos[i.name].x]]); });
   const brackets = vm ? '' : runs.map(([g, xs]) => { const a = Math.min(...xs), b = Math.max(...xs) + PW, y = ROW1 - 17; return `<path d="M${a} ${y + 4}V${y}H${b}V${y + 4}" fill="none" stroke="${P.sub}" stroke-width=".9"/>${T((a + b) / 2, y - 4, g, 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}`; }).join('');
-  const leds = [['POWER', 'led-pwr'], ['STATUS', 'led-stat'], ['ALARM', ''], ['HA', '']].map(([t, cl], k) => { const lx = FL + 26 + k * 52, ly = FB - 22; return `<circle cx="${lx}" cy="${ly}" r="3.4" class="led ${cl}"/><circle cx="${lx - 1}" cy="${ly - 1}" r="1.1" fill="#fff" opacity=".35"/>${T(lx + 7, ly + 3, t, 'dled2', `fill="${P.sub}"`)}`; }).join('');
+  const leds = [['POWER', 'led-pwr'], ['STATUS', 'led-stat'], ['ALARM', ''], ['HA', '']].map(([t, cl], k) => { const lx = FL + 26 + k * 52, ly = FB - (vm ? 11 : 22); return `<circle cx="${lx}" cy="${ly}" r="3.4" class="led ${cl}"/><circle cx="${lx - 1}" cy="${ly - 1}" r="1.1" fill="#fff" opacity=".35"/>${T(lx + 7, ly + 3, t, 'dled2', `fill="${P.sub}"`)}`; }).join('');
   const consoleUsb = vm ? '' : (() => { const cx0 = FL + LEFT - 104, cy0 = two ? ROW1 + PH / 2 + 2 : ROW1; return `<g><title>Console port (not emulated)</title>${jack(cx0, cy0, false, '', '', 'dcon')}<rect x="${cx0}" y="${cy0}" width="${PW}" height="${PH}" rx="1.5" fill="none" stroke="#3b82c4" stroke-width="1.6"/>${T(cx0 + PW / 2, cy0 - 5, 'CONSOLE', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}</g>
       <g><title>USB port (not emulated)</title><rect x="${cx0 + 52}" y="${cy0 + 8}" width="30" height="13" rx="1.5" fill="url(#dmetal)" stroke="#2c3035" stroke-width=".8"/><rect x="${cx0 + 55}" y="${cy0 + 11}" width="24" height="5" fill="#050607"/><rect x="${cx0 + 55}" y="${cy0 + 16}" width="24" height="2.5" fill="#1c55b5"/>${T(cx0 + 67, cy0 - 5, 'USB', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}</g>`; })();
   const brand = vm ? '' : `<rect x="${FL + 14}" y="${FT + 16}" width="3" height="30" rx="1.5" fill="${P.acc}"/>${T(FL + 24, FT + 30, esc(m.name), 'dmodel', `fill="${P.text}"`)}${T(FL + 24, FT + 45, esc(c.hostname), 'dhost', `fill="${P.sub}"`)}`;
@@ -300,7 +348,7 @@ function deviceView() {
       <rect x="2" y="2" width="${W - 4}" height="28" rx="10" fill="${P.top}"/><rect x="2" y="20" width="${W - 4}" height="10" fill="${P.top}"/>
       ${[0, 1, 2].map(k => `<circle cx="${18 + k * 14}" cy="16" r="4.5" fill="${['#ef5f57', '#f5bd2f', '#27c840'][k]}"/>`).join('')}
       ${T(66, 20, `${esc(m.name)} — ${esc(c.hostname)}`, 'dhost', `fill="${P.text}"`)}${T(W - 14, 20, `vCPU ${m.cpu} · ${m.ram} GB RAM · ${c.interfaces.length} vNICs`, 'dhost', `fill="${P.sub}" text-anchor="end"`)}
-      ${T(FL + LEFT, ROW1 - 8, 'VIRTUAL NICs', 'dgrp2', `fill="${P.sub}"`)}${leds}`;
+      ${T(FL + LEFT, ROW1 - 26, 'VIRTUAL NICs', 'dgrp2', `fill="${P.sub}"`)}${leds}`;
   else chassis = `<g filter="url(#dshadow)">
       ${TOPS ? `<path d="M${FL + 14} 2H${FR - 14}L${FR} ${TOPS}H${FL}Z" fill="url(#dtop)"/>${Array.from({ length: Math.floor((FR - FL - 80) / 16) }, (_, k) => `<rect x="${FL + 40 + k * 16}" y="7" width="9" height="3" rx="1.5" fill="#000" opacity=".35"/>`).join('')}` : ''}
       <rect x="${FL}" y="${FT}" width="${FR - FL}" height="${FH}" rx="${rack ? 2 : 7}" fill="url(#dface)" stroke="#0c0d0f"/>
@@ -338,6 +386,17 @@ function deviceView() {
     <span class="devzoom" role="group" aria-label="Zoom"><button class="btn sm" data-act="dz" data-z="-" title="Zoom out" aria-label="Zoom out">−</button><span class="devpct">${Math.round(devZoom * 100)}%</span><button class="btn sm" data-act="dz" data-z="+" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" data-act="dz" data-z="fit" title="Fit to width">Fit</button></span></div>
     <div class="devwrap" id="devwrap">${svg}</div></div>`;
 }
+// Front-panel picture for the boot and login screens: the live device drawing without traffic arcs or zoom controls.
+function deviceImage(cls = '') {
+  if (!S || !S.model || !S.cfg) return '';
+  const keep = S.logs; S.logs = []; let h;
+  try { h = deviceView(); } catch (e) { return ''; } finally { S.logs = keep; }
+  const m = /<svg[\s\S]*<\/svg>/.exec(h); if (!m) return '';
+  const svg = m[0].replace(/<text[^>]*class="dflbl"[^>]*>[\s\S]*?<\/text>/, '').replace(/ width="\d+"/, ' width="100%"')
+    .replace(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/, (a, x, y, w, hh) => `viewBox="${x} ${y} ${w} ${Math.max(40, +hh - 56)}"`);
+  const vw = +(/viewBox="-?\d+ -?\d+ (\d+)/.exec(svg) || [0, 860])[1];
+  return `<div class="devimg ${cls}" style="max-width:${Math.min(860, Math.round(vw * 1.25))}px">${svg}</div>`;
+}
 function devFit() { const w = $('#devwrap'), s = w && w.querySelector('svg'); if (!s) return; const vbW = +s.getAttribute('viewBox').split(' ')[2]; devZoom = Math.max(.4, Math.min(1.3, (w.clientWidth - 8) / vbW)); }
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'devwrap') devScroll = e.target.scrollLeft; }, true);
 
@@ -357,7 +416,7 @@ function foot(kind, msg, pg) {
 }
 const FP_IGN = new Set(['uuid', 'hits', 'bytes', 'rx', 'tx']);
 const fpNorm = o => JSON.stringify(o, (k, v) => FP_IGN.has(k) ? undefined : v);
-const FP_COLL = { policies: ['policies', o => o.id, 'Policies'], addresses: ['addresses', o => o.name, 'Addresses'], services: ['services', o => o.name, 'Services'], routes: ['routes', o => o.id, 'Routes'], interfaces: ['interfaces', o => o.name, 'Interfaces'], vpn: ['vpn', o => o.name, 'VPN tunnels'], users: ['users', o => o.name, 'Users'] };
+const FP_COLL = { policies: ['policies', o => o.id, 'Policies'], addresses: ['addresses', o => o.name, 'Addresses'], services: ['services', o => o.name, 'Services'], routes: ['routes', o => o.id, 'Routes'], interfaces: ['interfaces', o => o.name, 'Interfaces'], vpn: ['vpn', o => o.name, 'VPN tunnels'], users: ['users', o => o.name, 'Users'], vlans: ['vlans', o => o.id, 'VLANs'] };
 const FP_SET = ['hostname', 'timezone', 'dns1', 'dns2', 'idle', 'alias', 'theme', 'sport', 'sshport', 'httpsRedirect', 'dnsProto', 'enablePass', 'sameSecInter', 'sameSecIntra'];
 function fpDiff() {
   const base = S.base || (S.base = JSON.parse(JSON.stringify(defaultConfig(S.model)))), out = {};
@@ -553,6 +612,7 @@ function editVpn(n) {
 // ---------- events ----------
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT') return; const a = t.dataset.act, d = t.dataset;
+  if (a.startsWith('lab-') && window.LAB) { LAB.act(a, d, t, e); return; }
   const pol = () => S.cfg.policies.find(p => p.id === +d.id);
   switch (a) {
     case 'nav': navOpen = !navOpen; $('.shell')?.classList.toggle('open', navOpen); break;
@@ -571,6 +631,8 @@ document.addEventListener('click', e => {
     case 'navg': navCollapsed.has(d.g) ? navCollapsed.delete(d.g) : navCollapsed.add(d.g); t.parentElement.classList.toggle('collapsed'); break;
     case 'theme': setTheme(theme() === 'dark' ? 'light' : 'dark'); render(); break;
     case 'logout': authed = false; sessionStorage.removeItem('fwemu.auth'); render(); break;
+    case 'cat': homeCat = d.k; homeVendor = ''; homeQ = ''; localStorage.setItem('emu.cat', d.k); renderHome(); break;
+    case 'hv': homeVendor = d.k; renderHome(); break;
     case 'sel': selModel = d.id; renderSelect(); break;
     case 'pwr': { if (t.classList.contains('on')) break; t.classList.add('on'); t.closest('.mcard').classList.add('booting'); const id = d.id; setTimeout(() => { powerOn(id, true); doBoot(); }, 750); break; }
     case 'dz': { if (d.z === 'fit') devFit(); else devZoom = Math.max(.4, Math.min(3, +(devZoom * (d.z === '+' ? 1.25 : .8)).toFixed(2))); renderPage(); break; }

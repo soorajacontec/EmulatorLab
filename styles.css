@@ -39,7 +39,7 @@ label.f{display:block;margin-bottom:12px} label.f>span{display:block;font-size:1
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
 .login{width:100%;max-width:380px;margin-top:6vh}
 .banner{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
-.boot{width:100%;max-width:640px;background:#05080f;color:#8ef0d3;border-radius:var(--r);padding:16px;font:12.5px/1.5 var(--mono);height:340px;overflow:hidden;box-shadow:var(--shadow)}
+.boot{white-space:pre-wrap;width:100%;max-width:640px;background:#05080f;color:#8ef0d3;border-radius:var(--r);padding:16px;font:12.5px/1.5 var(--mono);height:340px;overflow:hidden;box-shadow:var(--shadow)}
 
 /* shell */
 .shell{display:grid;grid-template-columns:240px 1fr;height:100%}
@@ -229,3 +229,58 @@ body[data-authed="1"] #ai-panel.open{display:flex;flex-direction:column;position
 .aiform{border-top:1px solid var(--line);padding:10px 14px}.aiform textarea{resize:vertical;min-height:64px;border-radius:10px}.aiform .row{margin-top:8px}.aihint{font-size:11.5px}
 @media(max-width:820px){.aibtn span{display:none}.aibtn{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){.aibtn,.aibtn *{animation:none!important}}
+
+/* home: device categories */
+.cats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:0 0 16px;width:100%;max-width:1000px}
+.cat{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.cat:hover{border-color:var(--accent)}
+.cat.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.cat em{font-style:normal;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,currentColor 18%,transparent)}
+.hbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%;max-width:1000px;margin-bottom:6px}
+.hbar input[type=search]{flex:1 1 220px;max-width:340px}
+.vchips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{border-color:var(--accent);outline:2px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.hbody{width:100%;max-width:1000px;display:flex;flex-direction:column;align-items:center}
+.hbody .models{max-width:none}
+.hbody .vendor-h{max-width:none;align-self:stretch}
+.soon{text-align:center;padding:40px 20px;margin-top:10px;width:100%}
+.soon-ico{font-size:40px;margin-bottom:6px}
+
+/* device picture on boot and login screens */
+.devimg{width:100%;max-width:860px;margin:0 auto 18px}
+.devimg svg{display:block;width:100%;height:auto;max-width:none}
+.devimg + .login{margin-top:0}
+.bootimg .dport:not(.lit) .led{fill:#1e2124;animation:none;filter:none}
+
+/* virtual network builder */
+.labnew{text-align:left;font:inherit;color:inherit} .lico{font-size:30px;margin-bottom:4px}
+.labtop{max-width:1000px}
+.labx{display:flex;flex-direction:column;height:100vh;padding:10px;gap:10px;background:var(--bg,transparent)}
+.labbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.labbar input{max-width:280px;font-weight:600}
+.labbody{display:grid;grid-template-columns:250px minmax(0,1fr) 290px;gap:10px;flex:1;min-height:0}
+.labpal,.labins{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;overflow:auto}
+.labmain{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.labcv{flex:1;min-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);background-image:radial-gradient(color-mix(in srgb,var(--muted,#888) 35%,transparent) 1px,transparent 1px);background-size:22px 22px}
+.labcv svg{display:block;min-width:760px;height:auto;touch-action:none;user-select:none}
+.palg{font-size:12px;font-weight:700;letter-spacing:.04em;margin:12px 0 6px;color:var(--muted,inherit);text-transform:uppercase} .palg:first-child{margin-top:0}
+.palgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pit{display:flex;align-items:center;gap:6px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.pit:hover{border-color:var(--accent)} .pit span{font-size:18px}
+.pit.wide{width:100%;margin-top:6px;flex-wrap:wrap} .pit.wide em{font-style:normal;color:var(--muted,inherit);font-size:11.5px;width:100%;padding-left:24px;margin-top:-4px}
+.pallist{margin-top:6px}
+.nd rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5;cursor:grab} .nd.l3 rect{stroke:#f59e0b} .nd.l2 rect{stroke:#2dd4bf} .nd.cloud rect{stroke:#60a5fa;stroke-dasharray:4 3}
+.nd.sel rect{stroke:var(--accent);stroke-width:3} .nd.pend rect{stroke:#f59e0b;stroke-width:3;stroke-dasharray:5 3} .nd.hl rect{fill:color-mix(in srgb,var(--accent) 18%,var(--panel))} .nd.off{opacity:.45}
+.nico{font-size:22px} .nnm{font:600 11.5px system-ui,sans-serif;fill:currentColor} .nip{font:11px ui-monospace,monospace;fill:var(--muted,#888)} .exist{fill:var(--accent)}
+.lnk .lvis{stroke:#94a3b8;stroke-width:2;pointer-events:none} .lnk .lhit{stroke:transparent;stroke-width:14;cursor:pointer}
+.lnk.sel .lvis{stroke:var(--accent);stroke-width:3.5} .lnk.off .lvis{stroke-dasharray:3 5;opacity:.5}
+.lnk.hl .lvis{stroke:#22c55e;stroke-width:4;stroke-dasharray:10 6;animation:labdash .8s linear infinite}
+@keyframes labdash{to{stroke-dashoffset:-16}}
+.labtest{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
+.labtest select{width:auto;max-width:230px}
+.labout{margin:0;min-height:74px;max-height:150px;overflow:auto;background:#05080f;color:#8ef0d3;border-radius:var(--r);padding:10px 12px;font:12.5px/1.45 var(--mono,monospace);white-space:pre-wrap}
+.ifb{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.labins h3{margin-bottom:8px} .labins h4{margin:10px 0 6px}
+@media (max-width:980px){.labx{height:auto}.labbody{grid-template-columns:1fr}.labpal{max-height:260px}}
+@media (prefers-reduced-motion:reduce){.lnk.hl .lvis{animation:none}}
