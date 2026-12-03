@@ -20,7 +20,9 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 
 Details for each are further down this page.
 
-![Model selection](docs/screenshots/model-select.png)
+![Home page](docs/screenshots/home-landing.png)
+
+![Device picker with tiles](docs/screenshots/device-picker.png)
 
 ---
 
@@ -140,6 +142,12 @@ Prebuilt and creatable labs where every device sits in one simulated network and
 
 The model is simplified (hop-by-hop, source-IP-hash load balancing, no health checks). It is for learning, not a replacement for vendor simulators.
 
+| Traffic flows | Backend working diagram |
+|---|---|
+| ![Hands On Lab traffic](docs/screenshots/handson-traffic.png) | ![Hands On Lab backend diagram](docs/screenshots/handson-backend.png) |
+
+![Remote View of a PC in the Hands On Lab](docs/screenshots/handson-remote-view.png)
+
 ### Security and building devices
 
 Five more device categories share the appliance engine in `vendors/devices.js`:
@@ -154,9 +162,15 @@ Five more device categories share the appliance engine in `vendors/devices.js`:
 
 Their Device panel shows a drawing of the real device type (dome, bullet or PTZ camera, NVR with drive bays, door controller or reader, face or fingerprint terminal, DIN-rail or room controller) with a matching rear view. Access points and Wi-Fi extenders also have proper rear views. Drawings are original simplified illustrations (`vendors/devart.js`), not vendor artwork.
 
+![Device drawings: cameras, NVR, door controller, face terminal and BMS controller](docs/screenshots/device-drawings.png)
+
+![IP camera dashboard](docs/screenshots/device-camera-dashboard.png)
+
 ### Search
 
 The device search box on the home page and in the lab palettes has a gradient outline that follows the light or dark theme. On the home page it suggests devices as you type, across every category: a thumbnail, vendor, form factor, port count and highlighted match. Use ↑ ↓ and Enter to power one on.
+
+![Live search suggestions](docs/screenshots/search-suggestions.png)
 
 ### FortiGate highlights
 
