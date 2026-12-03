@@ -1,10 +1,24 @@
-# EmulatorLab — Firewall Emulator Lab
+# EmulatorLab — Network Emulator Lab
 
-A browser-based **firewall training emulator**. Power on a virtual FortiGate, Palo Alto, Sophos, pfSense or Cisco ASA, log in, and practise with a vendor-style web GUI and CLI. Your configuration drives a working routing and policy engine.
+A browser-based **network training emulator**. Power on virtual firewalls, switches, routers, access points, load balancers, IDS/IPS sensors, IP cameras, NVRs, access-control, biometric and building-management devices, log in, and practise with a vendor-style web GUI and CLI. Then wire devices together in the **Hands On Lab**, **Virtual Network** and **Server Room** sandboxes and watch traffic, backend working and configuration changes live.
 
 It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It works offline as an installable PWA.
 
-> **Unofficial training tool.** EmulatorLab is not affiliated with, endorsed by, or connected to Fortinet, Palo Alto Networks, Sophos, Netgate or Cisco. Product names are used only to identify the platforms being emulated, and all trademarks belong to their owners. No vendor firmware, logos or proprietary assets are included. Specifications, versions and outputs are approximate and for learning only.
+> **Unofficial training tool.** EmulatorLab is not affiliated with, endorsed by, or connected to any vendor named in it (for example Fortinet, Palo Alto Networks, Sophos, Netgate, Cisco, Juniper, F5, Hikvision or HID). Product names are used only to identify the platforms being emulated, and all trademarks belong to their owners. No vendor firmware, logos or proprietary assets are included. Specifications, versions and outputs are approximate and for learning only.
+
+## What's new
+
+- **🧪 Hands On Lab** (`handson.html`): 14 prebuilt labs plus a blank one, with animated traffic flows, a backend working diagram, a background change log, a device internals (OS / firmware) preview, and **Remote View** to log in to any device (laptop terminal and browser, camera live view, switch console).
+- **📹 Security and building devices:** IP cameras, NVR recorders, access control, biometric terminals and BMS controllers, each with its own front and rear device drawing.
+- **Sandbox as separate pages:** `network.html`, `serverroom.html`, `draw.html`, `devices.html` and `handson.html`.
+- **Many more models:** pfSense, Cisco ASA / Secure Firewall, Suricata, Snort, TippingPoint, F5, Kemp, HAProxy, and Cisco, Juniper, MikroTik, TP-Link Omada and Ubiquiti routers. The catalogue is now over 1,200 devices.
+- **More endpoints and servers:** tablets, TVs, IoT, POS, kiosks, plus about 20 server types (web, database, DNS, DHCP, mail, AD, proxy, VPN, SIEM, hypervisor and more).
+- **New device picker:** colourful tiles or a grouped sidebar, with a toggle to switch between them.
+- **Live search:** gradient search bars that follow the light and dark theme, and suggestions with a device picture as you type.
+- **Guided labs and troubleshooting cards** scroll slowly on their own, with Play and Stop buttons.
+- **More Virtual Network samples:** small office, branch, campus, data centre, school and retail.
+
+Details for each are further down this page.
 
 ![Model selection](docs/screenshots/model-select.png)
 
