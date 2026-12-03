@@ -14,6 +14,76 @@
     '600F': { name: 'FortiGate 600F', cls: '1U Enterprise', ports: ['mgmt', 'ha1', 'ha2', ...seq('port', 1, 22)], wan: ['port1'], lan: 'port2', fw: '36 Gbps', ips: '7 Gbps', vpn: '20 Gbps', sess: '4 M', cpu: 16, ram: 32, hw: 'x86' },
     'VM64': { name: 'FortiGate-VM64', cls: 'Virtual Machine', ports: seq('port', 1, 4), wan: ['port1'], lan: 'port2', fw: 'License dependent', ips: 'License dependent', vpn: 'License dependent', sess: 'RAM dependent', cpu: 2, ram: 4, hw: 'vm' },
   };
+
+  // ---------- extended FortiGate line-up (generated) ----------
+  // Every model is its own entry; ids already defined above are skipped. Specifications are approximate.
+  // Families are keyed by base code; the "x1" SSD variants (31G, 61F, 121G ...) reuse the base family.
+  (() => {
+    const small = n => ({ ports: ['wan', ...seq('lan', 1, n)], wan: ['wan'], lan: 'lan1' });
+    const mid = n => ({ ports: ['wan1', 'wan2', 'dmz', ...seq('internal', 1, n)], wan: ['wan1', 'wan2'], lan: 'internal1' });
+    const big = n => ({ ports: ['mgmt', 'ha1', 'ha2', ...seq('port', 1, n)], wan: ['port1'], lan: 'port2' });
+    //        code     class              ports       fw          ips         vpn         sessions  cpu ram hw
+    const F = {
+      '30G':   ['Desktop',         small(4),  '4 Gbps',   '0.9 Gbps', '3.5 Gbps', '700 K',  2,  2,  'soc'],
+      '50G':   ['Desktop',         small(4),  '5 Gbps',   '1.1 Gbps', '3.9 Gbps', '700 K',  2,  4,  'soc'],
+      '60G':   ['Desktop',         mid(7),    '10 Gbps',  '1.4 Gbps', '6.5 Gbps', '700 K',  4,  4,  'soc'],
+      '70F':   ['Desktop',         mid(7),    '10 Gbps',  '1.4 Gbps', '6.1 Gbps', '1.5 M',  4,  4,  'soc'],
+      '70G':   ['Desktop',         mid(7),    '12 Gbps',  '1.6 Gbps', '7.5 Gbps', '1.5 M',  4,  4,  'soc'],
+      '80F':   ['Desktop',         mid(6),    '10 Gbps',  '1.4 Gbps', '6.5 Gbps', '1.5 M',  4,  4,  'soc'],
+      '90G':   ['Desktop',         mid(8),    '28 Gbps',  '3.1 Gbps', '13 Gbps',  '2 M',    8,  8,  'soc'],
+      '120G':  ['1U Branch',       mid(12),   '32 Gbps',  '5 Gbps',   '13 Gbps',  '3 M',    8,  8,  'soc'],
+      '200G':  ['1U Campus',       big(16),   '39 Gbps',  '9 Gbps',   '17 Gbps',  '3 M',    8,  16, 'x86'],
+      '400F':  ['1U Campus',       big(18),   '78 Gbps',  '13 Gbps',  '55 Gbps',  '6 M',    16, 32, 'x86'],
+      '400G':  ['1U Campus',       big(18),   '80 Gbps',  '15 Gbps',  '55 Gbps',  '6 M',    16, 32, 'x86'],
+      '700G':  ['1U Enterprise',   big(22),   '164 Gbps', '27 Gbps',  '55 Gbps',  '8 M',    32, 64, 'x86'],
+      '900G':  ['1U Enterprise',   big(24),   '200 Gbps', '30 Gbps',  '55 Gbps',  '8 M',    32, 64, 'x86'],
+      '1000F': ['2U Data Center',  big(24),   '198 Gbps', '13 Gbps',  '55 Gbps',  '7.5 M',  32, 64, 'x86'],
+      '1200G': ['2U Data Center',  big(24),   '200 Gbps', '25 Gbps',  '60 Gbps',  '11 M',   48, 96, 'x86'],
+      '1800F': ['2U Data Center',  big(24),   '198 Gbps', '24 Gbps',  '55 Gbps',  '11 M',   64, 128, 'x86'],
+      '2600F': ['2U Data Center',  big(24),   '198 Gbps', '23 Gbps',  '60 Gbps',  '16 M',   64, 128, 'x86'],
+      '3000F': ['2U Data Center',  big(24),   '400 Gbps', '31 Gbps',  '180 Gbps', '25 M',   64, 128, 'x86'],
+      '3000G': ['2U Data Center',  big(24),   '400 Gbps', '35 Gbps',  '200 Gbps', '25 M',   64, 128, 'x86'],
+      '3200F': ['2U Data Center',  big(24),   '800 Gbps', '60 Gbps',  '240 Gbps', '50 M',   96, 192, 'x86'],
+      '3500F': ['2U Data Center',  big(24),   '1 Tbps',   '63 Gbps',  '300 Gbps', '50 M',   96, 192, 'x86'],
+      '3500G': ['2U Data Center',  big(24),   '1 Tbps',   '70 Gbps',  '300 Gbps', '50 M',   96, 192, 'x86'],
+      '3700F': ['2U Data Center',  big(24),   '3 Tbps',   '100 Gbps', '400 Gbps', '100 M',  128, 256, 'x86'],
+      '3800G': ['2U Data Center',  big(24),   '3 Tbps',   '110 Gbps', '400 Gbps', '100 M',  128, 256, 'x86'],
+      '4200F': ['4U Data Center',  big(24),   '800 Gbps', '60 Gbps',  '240 Gbps', '50 M',   96, 192, 'x86'],
+      '4400F': ['4U Data Center',  big(24),   '1 Tbps',   '95 Gbps',  '300 Gbps', '100 M',  128, 256, 'x86'],
+      '4800F': ['4U Data Center',  big(24),   '4 Tbps',   '150 Gbps', '600 Gbps', '200 M',  192, 384, 'x86'],
+      '6001F': ['6U Chassis',      big(24),   '70 Gbps',  '12 Gbps',  '60 Gbps',  '20 M',   64, 128, 'x86'],
+      '6300F': ['6U Chassis',      big(24),   '240 Gbps', '45 Gbps',  '200 Gbps', '40 M',   96, 192, 'x86'],
+      '6500F': ['6U Chassis',      big(24),   '450 Gbps', '75 Gbps',  '350 Gbps', '60 M',   128, 256, 'x86'],
+      '7081F': ['8U Chassis',      big(24),   '1.5 Tbps', '100 Gbps', '500 Gbps', '150 M',  192, 384, 'x86'],
+      '7121F': ['12U Chassis',     big(24),   '3 Tbps',   '150 Gbps', '800 Gbps', '300 M',  256, 512, 'x86'],
+    };
+    const SERIES = { branch: 'Entry-level & branch (30–90)', mid: 'Mid-range & campus (100–900)', high: 'High-end & data centre (1000–7000)', rugged: 'Rugged (industrial / OT)', vm: 'Virtual & cloud (VM)' };
+    const seriesOf = id => /^VM|^ARM/.test(id) ? SERIES.vm : /^FGR-/.test(id) ? SERIES.rugged : (n => n < 100 ? SERIES.branch : n < 1000 ? SERIES.mid : SERIES.high)(parseInt(id.replace(/^FWF-/, ''), 10));
+    function addHw(id) {
+      if (MODELS_FGT[id]) return;                                           // already defined: ignore
+      const mt = /^(FWF-|FGR-)?(\d{2,4})([FG])(.*)$/.exec(id); if (!mt) return;
+      const [, px, digits, gen, suf] = mt, base = (digits.length >= 2 && digits.endsWith('1') ? digits.slice(0, -1) + '0' : digits) + gen, f = F[base] || F[digits + gen] || (e => e && [e.cls, { ports: e.ports, wan: e.wan, lan: e.lan }, e.fw, e.ips, e.vpn, e.sess, e.cpu, e.ram, e.hw])(MODELS_FGT[base] || MODELS_FGT[digits + gen]); if (!f) return;
+      const [cls, pl, fw, ips, vpn, sess, cpu, ram, hw] = f, ports = [...pl.ports], wan = [...pl.wan];
+      const add = (n, w) => { ports.push(n); if (w) wan.push(n); };
+      if (/-(3G4G|5G)/.test(suf)) add('modem', true); if (/-DUAL/.test(suf)) { add('modem2', true); } if (/-DSL/.test(suf)) add('dsl', true); if (/-SFP/.test(suf)) add('sfp1', true);
+      const label = px === 'FWF-' ? 'FortiWiFi' : px === 'FGR-' ? 'FortiGate Rugged' : 'FortiGate', note = [digits.endsWith('1') && digits.length >= 2 ? 'SSD' : '', /POE/.test(suf) ? 'PoE' : '', /BYPASS/.test(suf) ? 'bypass' : '', /3G4G/.test(suf) ? 'LTE' : /5G/.test(suf) ? '5G' : '', /DSL/.test(suf) ? 'DSL' : '', /SFP/.test(suf) ? 'SFP' : '', px === 'FWF-' ? 'Wi-Fi' : ''].filter(Boolean).join(' · ');
+      MODELS_FGT[id] = { name: `${label}${px === 'FGR-' ? '-' : ' '}${id.replace(/^(FWF-|FGR-)/, '')}`, cls: px === 'FGR-' ? 'Rugged (DIN-rail)' : cls, ports, wan, lan: pl.lan, fw, ips, vpn, sess, cpu, ram, hw, note, wifi: px === 'FWF-' };
+    }
+    const VMT = { '01': [1, 2], '02': [2, 4], '04': [4, 8], '08': [8, 16], '16': [16, 32], '32': [32, 64], 'UL': [32, 64] };
+    function addVm(id) {
+      if (MODELS_FGT[id]) return; const t = /^VM(01|02|04|08|16|32|UL)V?$/.exec(id), [c, r] = t ? VMT[t[1]] : [2, 4];
+      MODELS_FGT[id] = { name: `FortiGate-${id}`, cls: 'Virtual Machine', ports: seq('port', 1, 4), wan: ['port1'], lan: 'port2', fw: 'License dependent', ips: 'License dependent', vpn: 'License dependent', sess: 'RAM dependent', cpu: c, ram: r, hw: 'vm', note: t ? `${t[1] === 'UL' ? 'unlimited' : c} vCPU` : '' };
+    }
+    ['30G', '31G', 'FWF-30G', 'FWF-31G', '40F-3G4G', 'FWF-40F', 'FWF-40F-3G4G', '50G', '51G', '50G-5G', '51G-5G', '50G-DSL', '50G-SFP', 'FWF-50G', 'FWF-51G', 'FWF-50G-5G', 'FWF-50G-DSL', 'FWF-50G-SFP', '60F', '61F', 'FWF-60F', 'FWF-61F',
+      '70F', '71F', '70G', '71G', 'FWF-70G', 'FWF-71G', '80F', '81F', '80F-POE', '81F-POE', '80F-BYPASS', 'FWF-80F-2R', 'FWF-81F-2R', 'FWF-81F-2R-POE', 'FWF-81F-2R-3G4G-POE', '90G', '91G',
+      '100F', '101F', '120G', '121G', '200F', '201F', '200G', '201G', '400F', '401F', '400G', '401G', '600F', '601F', '700G', '701G', '900G', '901G',
+      '1000F', '1001F', '1200G', '1800F', '1801F', '2600F', '2601F', '3000F', '3001F', '3000G', '3001G', '3200F', '3201F', '3500F', '3501F', '3500G', '3501G', '3700F', '3701F', '3800G',
+      '4200F', '4201F', '4400F', '4401F', '4800F', '4801F', '6001F', '6300F', '6301F', '6500F', '6501F', '7081F', '7121F',
+      'FGR-50G-5G', 'FGR-60F', 'FGR-60F-3G4G', 'FGR-60G-5G', 'FGR-70F', 'FGR-70F-3G4G', 'FGR-70G-5G-DUAL'].forEach(addHw);
+    ['VM64-HV', 'VM64-KVM', 'VM64-XEN', 'VM64-SVM', 'VM64-AWS', 'ARM64-AWS', 'VM64-AZURE', 'ARM64-AZURE', 'VM64-GCP', 'ARM64-GCP', 'VM64-OPC', 'ARM64-OPC', 'VM64-IBM', 'VM64-ALI',
+      'VM01', 'VM01V', 'VM02', 'VM02V', 'VM04', 'VM04V', 'VM08', 'VM08V', 'VM16', 'VM16V', 'VM32', 'VM32V', 'VMUL', 'VMULV'].forEach(addVm);
+    Object.keys(MODELS_FGT).forEach(id => { MODELS_FGT[id].series = seriesOf(id); });
+  })();
   const VER = 'v7.4.4', BUILD = '2662', BDATE = '240514';
 
   function defaultConfig(id) {
@@ -1193,6 +1263,7 @@
         ${w('Administrators', `<div class="fbig">1 <small>HTTPS</small> 0 <small>FortiExplorer</small></div>${admins().map(a => `<div>${esc(a.user)} <span class="muted">${esc(a.prof || 'super_admin')}</span></div>`).join('')}`)}
         ${w('Security Fabric', `<div class="muted">Standalone · ${esc(c.hostname)}</div>${faceplate()}`)}
         ${w('Top Policies by Bytes', top.length ? top.map(p => `<div class="frowkv"><span>${p.id} · ${esc(p.name)}</span><b>${bytesFmt(p.bytes)}</b></div>`).join('') : '<span class="muted">No traffic yet</span>')}
+        ${fwTermCard()}
       </div><div style="margin-top:12px">${deviceView()}</div>`;
     },
     sessions() {

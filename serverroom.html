@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Server Room · Network Emulator Lab</title>
+<meta name="description" content="Unofficial firewall web OS emulator for training and labs">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>window.EMU_PAGE = 'room';</script>
+<script src="app.js"></script>
+<!-- one file per firewall brand; each calls registerVendor() -->
+<script src="vendors/fortinet.js"></script>
+<script src="vendors/paloalto.js"></script>
+<script src="vendors/sophos.js"></script>
+<script src="vendors/pfsense.js"></script>
+<script src="vendors/cisco-asa.js"></script>
+<!-- switches: Cisco, Aruba, HP, D-Link, TP-Link, Ruijie (category: switch) -->
+<script src="vendors/switches.js"></script>
+<!-- modem, bridge, gateway, repeater, hub, load balancer, IDS/IPS -->
+<script src="vendors/devices.js"></script>
+<script src="vendors/devart.js"></script>
+<!-- virtual network builder (topologies of existing and new devices) -->
+<script src="network.js"></script>
+<!-- virtual server room: racks, power, heat and cooling -->
+<script src="serverroom.js"></script>
+<!-- draw: network diagram editor -->
+<script src="draw.js"></script>
+<script src="handson.js"></script>
+<!-- guided labs + home landing page -->
+<script src="troubleshoot.js"></script>
+<script src="troubleshoot2.js"></script>
+<script src="troubleshoot3.js"></script>
+<script src="labs.js"></script>
+<!-- header extras: seasonal music/theme + help -->
+<script src="extras.js"></script>
+</body>
+</html>

@@ -47,6 +47,7 @@ function powerOn(id, resume) {
   if (!resume) localStorage.removeItem(DEV_KEY(id));
   S = { model: id, cfg: p && p.cfg ? p.cfg : defaultConfig(id), logs: p && p.logs ? p.logs : [], fp: p && p.fp ? p.fp : [], fpSeen: p && p.fpSeen || 0, boot: Date.now(), flow: { cpu: Array.from({length:40},()=>rnd(12,30)), mem: Array.from({length:40},()=>rnd(33,40)), ses: Array.from({length:40},()=>rnd(30,60)), bw: Array.from({length:40},()=>rnd(5,30)) } };
   S.base = p && p.base ? p.base : JSON.parse(JSON.stringify(p && p.cfg ? defaultConfig(id) : S.cfg));
+  if (window.LABS) LABS.recent(id);
   addLog('event', 'system', `System ${p ? 'powered on' : 'started'} (${MODELS[id].name})`); save();
 }
 function powerOff() {
@@ -158,11 +159,15 @@ const TITLES = () => Object.assign({}, BASE_TITLES, V().titles);
 // mount extra shell UI (V().shellExtra) and handle their own data-act clicks (V().onAct).
 const pagesFor = () => Object.assign({}, PAGES, V().pages || {});
 const aftersFor = () => Object.assign({}, AFTER, V().after || {});
+const applySkin = () => { document.body.dataset.skin = S && S.model && MODELS[S.model] ? (MODELS[S.model].skin || VENDORS[MODELS[S.model].v].skin || '') : ''; };
 function render() {
-  document.body.dataset.vendor = S.model && MODELS[S.model] ? MODELS[S.model].v : '';
+  document.body.dataset.vendor = S.model && MODELS[S.model] ? MODELS[S.model].v : ''; applySkin();
   document.body.dataset.authed = S.model && authed && !booting ? '1' : '';
   if (!S.model || !authed) { aiOpen = false; const aip = document.getElementById('ai-panel'); if (aip) aip.classList.remove('open'); fpOpen = false; const fpp = document.getElementById('fp-panel'); if (fpp) fpp.classList.remove('open'); }
   if (!S.model && window.LAB && LAB.id) return LAB.render();
+  if (!S.model && window.ROOM && ROOM.id) return ROOM.render();
+  if (!S.model && window.DRAW && DRAW.id) return DRAW.render();
+  if (!S.model && window.HANDS && HANDS.id) return HANDS.render();
   if (!S.model) return renderSelect();
   if (booting) return;
   if (!authed) return renderLogin();
@@ -170,7 +175,7 @@ function render() {
   if (!pagesFor()[page] || (page === 'zones' && !zoned())) page = 'dashboard';
   app.innerHTML = `<div class="shell ${navOpen ? 'open' : ''}">
   <div class="scrim" data-act="nav"></div>
-  <aside class="side"><div class="brand"><img src="icon.svg" alt=""><div>Emulator Lab<br><span style="font-weight:400;font-size:11px;opacity:.7">${esc(m.name)}</span></div></div>
+  <aside class="side"><div class="brand">${V().brand ? V().brand(m) : `<img src="icon.svg" alt=""><div>Emulator Lab<br><span style="font-weight:400;font-size:11px;opacity:.7">${esc(m.name)}</span></div>`}</div>
   <nav class="nav">${NAV().map(([g, items]) => `<div class="nav-grp${navCollapsed.has(g) && !items.some(([k]) => k === page) ? ' collapsed' : ''}"><div class="nav-g" data-act="navg" data-g="${esc(g)}">${g}</div>${items.map(([k, ic, l]) => `<a data-act="go" data-p="${k}" class="${page === k ? 'act' : ''}"><span style="width:18px;text-align:center">${ic}</span>${l}</a>`).join('')}</div>`).join('')}</nav></aside>
   <section class="main"><header class="top"><button class="btn burger" data-act="nav" aria-label="Menu">☰</button><span class="hn">${esc(S.cfg.hostname)}</span><span class="muted hide-m">· ${esc(TITLES()[page])}</span><span class="grow"></span>${aiBtn()}${V().topbar ? V().topbar() : ''}
   <button class="btn sm" data-act="theme" title="Toggle dark / light">${theme() === 'dark' ? '☀ Light' : '☾ Dark'}</button><button class="btn sm" data-act="logout">Logout</button>${eyeBtn()}<button class="pwr on" data-act="pwroff" title="Power off ${esc(m.name)}" aria-label="Power off ${esc(m.name)}">${PWR_SVG}</button></header>
@@ -190,6 +195,9 @@ function renderPage() {
 // `category: '<key>'` to registerVendor() (default 'firewall'). Categories with no vendor
 // yet show a "coming soon" panel, so adding switches later only needs a new vendor file.
 const CATEGORIES = [
+  { key: 'hands', label: 'Hands On Lab', icon: '🧪', noun: 'hands-on lab', blurb: 'Prebuilt and creatable labs with live traffic, backend working diagrams, background change tracking and device OS previews.' },
+  { key: 'draw', label: 'Draw', icon: '✏', noun: 'diagram', blurb: 'Draw network diagrams with every device type and colour-coded connections.' },
+  { key: 'room', label: 'Server Room', icon: '🗄', noun: 'server room', blurb: 'Rack-mount your devices and servers and watch power, heat and cooling.' },
   { key: 'lab', label: 'Virtual Network', icon: '🕸', noun: 'virtual network', blurb: 'Build a topology from existing and new devices.' },
   { key: 'firewall', label: 'Firewalls', icon: '🛡', noun: 'firewall', blurb: 'Zone and policy based security gateways with NAT, VPN and UTM.' },
   { key: 'switch', label: 'Switches', icon: '🔀', noun: 'switch', blurb: 'Layer 2/3 switching: VLANs, trunks, STP, port security and routing.' },
@@ -204,47 +212,115 @@ const CATEGORIES = [
   { key: 'repeater', label: 'Repeaters', icon: '🔁', noun: 'repeater', blurb: 'Wi-Fi range extenders and repeaters.' },
   { key: 'hub', label: 'Hubs', icon: '🔌', noun: 'hub', blurb: 'Shared-media repeating hubs (one collision domain).' },
   { key: 'loadbalancer', label: 'Load Balancers', icon: '⚖', noun: 'load balancer', blurb: 'Application delivery controllers with virtual servers and pools.' },
+  { key: 'camera', label: 'IP Cameras', icon: '📹', noun: 'IP camera', blurb: 'Dome, bullet and PTZ network cameras with streams, motion zones and recording.' },
+  { key: 'nvr', label: 'NVR / Recorders', icon: '📼', noun: 'network video recorder', blurb: 'Network video recorders with channels, disks and retention.' },
+  { key: 'acs', label: 'Access Control', icon: '🔐', noun: 'access controller', blurb: 'Door controllers and readers with cardholders, schedules and door events.' },
+  { key: 'bio', label: 'Biometric', icon: '🖐', noun: 'biometric terminal', blurb: 'Fingerprint, face and palm terminals with enrolment, thresholds and liveness.' },
+  { key: 'bms', label: 'BMS', icon: '🏢', noun: 'BMS controller', blurb: 'Building management controllers: BACnet / Modbus points, alarms and schedules.' },
   { key: 'ids', label: 'IDS / IPS', icon: '🕵', noun: 'IDS/IPS sensor', blurb: 'Intrusion detection and prevention sensors with rule sets and alerts.' }
 ];
 const vCat = vk => VENDORS[vk].category || 'firewall';
-let homeCat = localStorage.getItem('emu.cat') || 'firewall', homeVendor = '', homeQ = '';
+let homeCat = localStorage.getItem('emu.cat') || 'firewall', homeVendor = '', homeQ = '', homeView = 'landing', homeLayer = '', homeLayout = localStorage.getItem('emu.hlayout') || 'tiles';
+// OSI layer(s) a device works at, used by the Layer filter on the catalog.
+const LAYERS = [['', 'All layers'], ['1', 'L1 · Physical'], ['2', 'L2 · Data link'], ['3', 'L3 · Network'], ['4', 'L4–7 · Transport & application']];
+const LAYER_BY_CAT = { hub: ['1'], repeater: ['1'], tap: ['1'], modem: ['1', '2'], bridge: ['2'], switch: ['2'], wireless: ['2'], ap: ['2'], wap: ['2'], router: ['3'], gateway: ['3'], firewall: ['3', '4'], loadbalancer: ['4'], ids: ['3', '4'], camera: ['3', '4'], nvr: ['3', '4'], acs: ['2', '3'], bio: ['2', '3'], bms: ['3', '4'] };
+function layersOf(m) { const l = (LAYER_BY_CAT[vCat(m.v)] || ['3']).slice(); if (vCat(m.v) === 'switch' && /^L3/.test(m.l3 || '') && !l.includes('3')) l.push('3'); if (vCat(m.v) === 'wireless' && /controller|WLC/i.test(m.name) && !l.includes('3')) l.push('3'); return l; }
+
+// ---------- live device search: suggestions with a picture, vendor, ports and highlighted match ----------
+let hqOpen = false, hqSel = 0;
+function hqResults(q) {
+  const toks = q.toLowerCase().split(/\s+/).filter(Boolean); if (!toks.length) return { list: [], total: 0 };
+  const all = Object.entries(MODELS).filter(([, m]) => isDevCat(vCat(m.v)));
+  const scored = [];
+  all.forEach(([id, m]) => {
+    const vd = VENDORS[m.v], cat = (CATEGORIES.find(c => c.key === vCat(m.v)) || {}).label || '', hay = `${m.name} ${vd.label} ${cat} ${m.cls}`.toLowerCase(), nm = m.name.toLowerCase();
+    if (!toks.every(t => hay.includes(t))) return;
+    scored.push([(nm.startsWith(toks[0]) ? 0 : nm.includes(toks[0]) ? 1 : 2) * 1000 + nm.length, id, m, vd, cat]);
+  });
+  scored.sort((x, y) => x[0] - y[0]);
+  return { list: scored.slice(0, 6), total: scored.length, all: all.length };
+}
+function hqThumb(id, m) {
+  const P = devPalette(id), cat = vCat(m.v), n = Math.min(m.ports.length, 12);
+  let g;
+  if (cat === 'camera') g = /ptz|dome/i.test(m.cls) ? `<path d="M12 28A20 18 0 0 1 52 28Z" fill="#1c2127"/><circle cx="32" cy="22" r="7" fill="#0a0d11"/><circle cx="32" cy="22" r="4" fill="#2563eb"/><rect x="8" y="28" width="48" height="4" rx="2" fill="#e5e7eb"/>` : `<rect x="8" y="12" width="40" height="16" rx="6" fill="#e5e7eb"/><ellipse cx="50" cy="20" rx="5" ry="10" fill="#14181d"/><circle cx="51" cy="20" r="4" fill="#2563eb"/>`;
+  else if (cat === 'nvr') g = `<rect x="4" y="8" width="56" height="24" rx="3" fill="${P.face}"/>${Array.from({ length: Math.min(m.bays || 2, 4) }, (_, k) => `<rect x="${22 + k * 9}" y="12" width="7" height="14" rx="1" fill="#0d0f12" stroke="#3a4048" stroke-width=".6"/>`).join('')}<rect x="8" y="14" width="3" height="8" fill="${P.acc}"/>`;
+  else if (cat === 'bio') g = `<rect x="22" y="3" width="20" height="34" rx="4" fill="${P.face}"/><rect x="25" y="7" width="14" height="10" rx="1.5" fill="#16324f"/><ellipse cx="32" cy="29" rx="5" ry="4" fill="none" stroke="#38bdf8"/>`;
+  else if (cat === 'acs') g = `<rect x="10" y="6" width="44" height="28" rx="3" fill="#cfd5db"/><rect x="10" y="6" width="44" height="7" fill="#2a2f35"/>${Array.from({ length: 8 }, (_, k) => `<rect x="${14 + k * 5}" y="24" width="3.5" height="5" fill="#2a2f35"/>`).join('')}`;
+  else if (cat === 'bms') g = `<rect x="6" y="6" width="52" height="28" rx="2" fill="#cfd5db"/><rect x="6" y="6" width="52" height="5" fill="#2a2f35"/><rect x="6" y="29" width="52" height="5" fill="#2a2f35"/><rect x="9" y="14" width="3" height="12" fill="${P.acc}"/>`;
+  else if (cat === 'ap' || cat === 'wap' || (cat === 'wireless' && !/controller|wlc/i.test(m.name))) g = `<ellipse cx="32" cy="24" rx="22" ry="8" fill="#e5e7eb" stroke="#9aa3ab"/><ellipse cx="32" cy="21" rx="22" ry="8" fill="#f4f6f8"/><circle cx="32" cy="21" r="2" fill="${P.acc}"/>`;
+  else g = `<rect x="3" y="9" width="58" height="22" rx="3" fill="${P.face}" stroke="#0c0d0f"/><rect x="6" y="12" width="2.5" height="8" fill="${P.acc}"/>${Array.from({ length: n }, (_, k) => `<rect x="${(n > 8 ? 17 : 22) + k * (n > 8 ? 3.4 : 4.6)}" y="19" width="${n > 8 ? 2.6 : 3.6}" height="7" fill="#9aa3ab"/>`).join('')}`;
+  return `<svg class="hqth" viewBox="0 0 64 40" aria-hidden="true">${g}</svg>`;
+}
+function hqDrop() {
+  const q = homeQ.trim(); if (!hqOpen || !q) return '';
+  const r = hqResults(q), hi = s => { let h = esc(s); q.split(/\s+/).filter(Boolean).forEach(t => { h = h.replace(new RegExp('(' + esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<em>$1</em>'); }); return h; };
+  if (!r.list.length) return `<div class="hqdrop" id="hqd"><div class="hqnone">No device matches “${esc(q)}”.</div></div>`;
+  if (hqSel >= r.list.length) hqSel = r.list.length - 1;
+  return `<div class="hqdrop" id="hqd" role="listbox">${r.list.map(([, id, m, vd, cat], i) => `<div class="hqit${i === hqSel ? ' on' : ''}" role="option" data-act="hq-go" data-id="${id}">${hqThumb(id, m)}<div><b>${hi(m.name)}</b><small>${esc(vd.label)} · ${esc(m.cls)} · ${m.ports.length} ports</small></div><span class="tag">${esc(cat)}</span></div>`).join('')}<div class="hqft"><span>↑↓ navigate</span><span>↵ power on</span><span>Esc close</span><span class="grow"></span><span>${r.list.length} of ${r.total} match${r.total === 1 ? '' : 'es'} · ${r.all} models</span></div></div>`;
+}
+const isDevCat = k => k !== 'lab' && k !== 'room' && k !== 'draw' && k !== 'hands';
 function modelCard(id, m, vd) {
   const specs = vd.homeSpecs ? vd.homeSpecs(m) : [['Firewall', m.fw], [vd.ipsLabel || 'IPS', m.ips], ['IPsec VPN', m.vpn], ['Sessions', m.sess]];
   return `<div class="mcard" data-id="${id}"><button class="pwr" data-act="pwr" data-id="${id}" title="Power on ${m.name}" aria-label="Power on ${m.name}">${PWR_SVG}</button><h3>${m.name}</h3><div class="muted">${m.cls} · ${m.ports.length} ports${parked(id) ? ' · <span class="saved">saved config</span>' : ''}</div>
   <div class="chassis">${m.ports.slice(0, 24).map(p => `<i class="${m.wan.includes(p) ? 'w' : ''}"></i>`).join('')}</div>
   <div class="spec">${specs.map(([k, v]) => `<div class="muted">${k}<b>${v}</b></div>`).join('')}</div></div>`;
 }
+// Cards for one vendor; models that declare a `series` are shown under a sub-heading per series.
+function cards(list, vd) {
+  if (!list.some(([, m]) => m.series)) return `<div class="models">${list.map(([id, m]) => modelCard(id, m, vd)).join('')}</div>`;
+  const groups = []; list.forEach(e => { const s = e[1].series || 'Other'; let g = groups.find(x => x[0] === s); if (!g) groups.push(g = [s, []]); g[1].push(e); });
+  return groups.map(([s, l]) => `<h3 class="series-h">${s} <span class="muted">· ${l.length}</span></h3><div class="models">${l.map(([id, m]) => modelCard(id, m, vd)).join('')}</div>`).join('');
+}
 function renderHome() {
   const cat = CATEGORIES.find(c => c.key === homeCat) || CATEGORIES[0];
-  const count = k => k === 'lab' ? (window.LAB ? LAB.count() : 0) : Object.values(MODELS).filter(m => vCat(m.v) === k).length;
-  const vks = Object.keys(VENDORS).filter(vk => vCat(vk) === cat.key);
+  const count = k => k === 'lab' ? (window.LAB ? LAB.count() : 0) : k === 'room' ? (window.ROOM ? ROOM.count() : 0) : k === 'draw' ? (window.DRAW ? DRAW.count() : 0) : k === 'hands' ? (window.HANDS ? HANDS.count() : 0) : Object.values(MODELS).filter(m => vCat(m.v) === k).length;
+  const layerOn = !!homeLayer && isDevCat(cat.key), inLayer = m => !layerOn || layersOf(m).includes(homeLayer);
+  const vks = Object.keys(VENDORS).filter(vk => layerOn ? isDevCat(vCat(vk)) && Object.values(MODELS).some(m => m.v === vk && layersOf(m).includes(homeLayer)) : vCat(vk) === cat.key);
+  const layerCount = k => Object.values(MODELS).filter(m => isDevCat(vCat(m.v)) && (!k || layersOf(m).includes(k))).length;
   if (homeVendor && !vks.includes(homeVendor)) homeVendor = '';
   const q = homeQ.trim().toLowerCase();
   const sections = vks.filter(vk => !homeVendor || vk === homeVendor).map(vk => {
-    const vd = VENDORS[vk], list = Object.entries(MODELS).filter(([, m]) => m.v === vk && (!q || `${m.name} ${m.cls} ${vd.label}`.toLowerCase().includes(q)));
-    return list.length ? `<h2 class="vendor-h">${vd.label} <span class="muted">· ${list.length}</span></h2><div class="models">${list.map(([id, m]) => modelCard(id, m, vd)).join('')}</div>` : '';
+    const vd = VENDORS[vk], list = Object.entries(MODELS).filter(([, m]) => m.v === vk && inLayer(m) && (!q || `${m.name} ${m.cls} ${vd.label}`.toLowerCase().includes(q)));
+    return list.length ? `<h2 class="vendor-h">${vd.label} <span class="muted">· ${list.length}</span>${layerOn ? ` <span class="tag">${esc((CATEGORIES.find(c => c.key === vCat(vk)) || {}).label || '')}</span>` : ''}</h2>${cards(list, vd)}` : '';
   }).join('');
-  const body = cat.key === 'lab' && window.LAB ? LAB.homeBody() : !vks.length
+  const body = cat.key === 'lab' && window.LAB ? LAB.homeBody() : cat.key === 'room' && window.ROOM ? ROOM.homeBody() : cat.key === 'hands' && window.HANDS ? HANDS.homeBody() : cat.key === 'draw' && window.DRAW ? DRAW.homeBody() : !vks.length
     ? `<div class="soon card"><div class="soon-ico">${cat.icon}</div><h3>${cat.label} — coming soon</h3><p class="muted">${cat.blurb}</p><p class="muted">No ${cat.noun} platforms are installed yet.</p></div>`
     : sections || `<div class="soon card"><p class="muted">No devices match “${esc(homeQ)}”.</p></div>`;
-  app.innerHTML = `<div class="center"><div class="hero"><h1>Network Emulator Lab</h1><p class="muted">Pick a device type, then press the power button on a platform to boot it. Unofficial training emulator — not affiliated with any vendor. Specs are approximate.</p></div>
-  <div class="cats" role="tablist">${CATEGORIES.map(c => `<button class="cat${c.key === cat.key ? ' on' : ''}" role="tab" aria-selected="${c.key === cat.key}" data-act="cat" data-k="${c.key}"><span>${c.icon}</span>${c.label}<em>${count(c.key) || (c.key === 'lab' ? 'new' : 'soon')}</em></button>`).join('')}</div>
-  ${vks.length ? `<div class="hbar"><input id="hq" type="search" placeholder="Search ${cat.label.toLowerCase()}…" value="${esc(homeQ)}" aria-label="Search devices">
-  <div class="vchips">${vks.length > 1 ? [['', 'All']].concat(vks.map(vk => [vk, VENDORS[vk].label])).map(([k, l]) => `<button class="chip${k === homeVendor ? ' on' : ''}" data-act="hv" data-k="${k}">${l}</button>`).join('') : ''}</div></div>` : ''}
-  <div id="hbody" class="hbody">${body}</div>
+  const GROUPS = [['Build & learn', ['hands', 'draw', 'room', 'lab']], ['Security', ['firewall', 'ids', 'loadbalancer']], ['Switching & routing', ['switch', 'router', 'bridge', 'gateway', 'hub', 'repeater', 'modem']], ['Wireless & access', ['wireless', 'ap', 'wap', 'tap']], ['Security & building', ['camera', 'nvr', 'acs', 'bio', 'bms']]];
+  const cn = c => count(c.key) || (c.key === 'lab' || c.key === 'room' || c.key === 'hands' ? 'new' : 'soon');
+  const bentoH = `<div class="bento" role="tablist">${CATEGORIES.slice().sort((x, y) => (+(y.key === 'firewall' || y.key === 'switch') - +(x.key === 'firewall' || x.key === 'switch'))).map(c => `<button class="bt g-${c.key}${c.key === cat.key && !layerOn ? ' on' : ''}" role="tab" aria-selected="${c.key === cat.key && !layerOn}" data-act="cat" data-k="${c.key}"><b>${c.label}</b><span>${count(c.key) ? count(c.key) + (c.key === 'draw' ? ' diagrams' : c.key === 'room' ? ' rooms' : c.key === 'hands' ? ' labs' : c.key === 'lab' ? ' networks' : ' models') : (c.key === 'lab' || c.key === 'room' || c.key === 'hands' ? 'new' : 'soon')}</span><i>${c.icon}</i></button>`).join('')}</div>`;
+  const hbarH = `  ${vks.length ? `<div class="hbar"><div class="hqw"><input id="hq" type="search" placeholder="Search ${layerOn ? 'all devices' : cat.label.toLowerCase()}…" value="${esc(homeQ)}" aria-label="Search devices" autocomplete="off" aria-autocomplete="list">${hqDrop()}</div>
+  <div class="vchips">${vks.length > 1 ? [['', 'All']].concat(vks.map(vk => [vk, VENDORS[vk].label + (layerOn && vks.filter(x => VENDORS[x].label === VENDORS[vk].label).length > 1 ? ' · ' + ((CATEGORIES.find(c => c.key === vCat(vk)) || {}).label || '') : '')])).map(([k, l]) => `<button class="chip${k === homeVendor ? ' on' : ''}" data-act="hv" data-k="${k}">${l}</button>`).join('') : ''}</div>
+  ${isDevCat(cat.key) ? `<div class="vchips lchips" role="group" aria-label="Filter by network layer"><span class="muted lchl">Layer</span>${LAYERS.map(([k, l]) => `<button class="chip${k === (layerOn ? homeLayer : '') ? ' on' : ''}" data-act="hl" data-k="${k}" title="${k ? 'Show every device that works at this OSI layer, across all categories' : 'Back to the selected category'}">${l}<em class="lcnt">${layerCount(k)}</em></button>`).join('')}</div>` : ''}</div>` : ''}`;
+  const hbodyH = `<div id="hbody" class="hbody">${body}</div>`;
+  const sideH = `<div class="hside"><nav class="hnav" role="tablist">${GROUPS.map(([g, ks]) => `<h4>${g}</h4>` + ks.map(k => CATEGORIES.find(c => c.key === k)).filter(Boolean).map(c => `<button class="hn${c.key === cat.key && !layerOn ? ' on' : ''}" role="tab" aria-selected="${c.key === cat.key && !layerOn}" data-act="cat" data-k="${c.key}"><span>${c.icon}</span><b>${c.label}</b><em>${cn(c)}</em></button>`).join('')).join('')}</nav><div class="hmain">${hbarH}${hbodyH}</div></div>`;
+  app.innerHTML = `<div class="center"><div class="hero">${window.LABS ? '<button class="btn sm" data-act="labs-landing">← Home</button>' : ''}<h1>Network Emulator Lab</h1><div class="vtoggle" role="group" aria-label="Layout"><button class="${homeLayout !== 'side' ? 'on' : ''}" data-act="layout" data-k="tiles">▦ Tiles</button><button class="${homeLayout === 'side' ? 'on' : ''}" data-act="layout" data-k="side">☰ Sidebar</button></div><p class="muted">Pick a device type, then press the power button on a platform to boot it. Unofficial training emulator — not affiliated with any vendor. Specs are approximate.</p></div>
+  ${homeLayout === 'side' ? sideH : bentoH + hbarH + hbodyH}
   <div class="row" style="margin-top:20px"><button class="btn" data-act="theme">${theme() === 'dark' ? '☀' : '☾'}</button></div></div>`;
-  const hq = $('#hq'); if (hq) hq.oninput = () => { homeQ = hq.value; const p = hq.selectionStart; renderHome(); const n = $('#hq'); n.focus(); n.setSelectionRange(p, p); };
+  const hq = $('#hq'); if (hq) {
+    hq.oninput = () => { homeQ = hq.value; hqOpen = true; hqSel = 0; const p = hq.selectionStart; renderHome(); const n = $('#hq'); n.focus(); n.setSelectionRange(p, p); };
+    hq.onfocus = () => { if (!hqOpen && homeQ.trim()) { hqOpen = true; const d = hqDrop(); if (d) hq.parentElement.insertAdjacentHTML('beforeend', d); } };
+    hq.onblur = () => setTimeout(() => { hqOpen = false; const d = $('#hqd'); if (d) d.remove(); }, 160);
+    hq.onkeydown = e => {
+      const items = document.querySelectorAll('#hqd .hqit');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!items.length) return; e.preventDefault(); hqSel = (hqSel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; items.forEach((x, i) => x.classList.toggle('on', i === hqSel)); }
+      else if (e.key === 'Enter') { const it = items[hqSel]; if (it) { e.preventDefault(); hqOpen = false; powerOn(it.dataset.id); } }
+      else if (e.key === 'Escape') { hqOpen = false; const d = $('#hqd'); if (d) d.remove(); }
+    };
+    const dd = $('#hqd'); if (dd) dd.onmousedown = e => e.preventDefault();
+  }
 }
-const renderSelect = renderHome;
+const renderSelect = () => (homeView === 'landing' && window.LABS ? LABS.landing() : renderHome());
 function doBoot() {
-  booting = true; const m = MODELS[S.model];
+  applySkin(); booting = true; const m = MODELS[S.model];
   const lines = V().bootLines(m);
   app.innerHTML = `<div class="center"><div class="hero"><h1>${esc(m.name)}</h1></div>${deviceImage('bootimg')}<div class="boot" id="bt"></div></div>`;
   const ports = $$('.bootimg .dport');
   let i = 0; const t = setInterval(() => { $('#bt').textContent += lines[i++] + '\n'; ports.forEach((p, k) => p.classList.toggle('lit', k < Math.ceil(i / lines.length * ports.length))); if (i >= lines.length) { clearInterval(t); setTimeout(() => { booting = false; render(); }, 600); } }, 280);
 }
 function renderLogin() {
-  const m = MODELS[S.model];
+  applySkin(); const m = MODELS[S.model];
   app.innerHTML = `<div class="center">${deviceImage()}<form class="card login" id="lf"><h2 style="margin-bottom:4px">${esc(S.cfg.hostname)}</h2><p class="muted" style="margin:0 0 16px">${esc(m.name)} · emulated admin console</p>
   <label class="f"><span>Username</span><input type="text" name="u" autocomplete="username" autocapitalize="none" value="admin"></label>
   <label class="f"><span>Password</span><input type="password" name="p" autocomplete="current-password" autofocus></label>
@@ -288,7 +364,7 @@ const ifNames = (extra = []) => [...extra, ...S.cfg.interfaces.map(i => i.name)]
 
 
 // ---------- animated device view (front panel + live traffic) ----------
-let devZoom = 1, devScroll = 0;
+let devZoom = 1, devScroll = 0, devSide = 'front';
 // Faceplate colours per hardware family (approximate finishes; no logos).
 function devPalette(id) {
   const m = MODELS[id];
@@ -299,8 +375,42 @@ function devPalette(id) {
   if (m.v === 'asa') return /^ASA55/.test(id) ? { face: '#5f656c', face2: '#959ba1', top: '#b5babf', text: '#ffffff', sub: '#e4e7ea', acc: '#00a0d1', ear: '#757b82' } : { face: '#16181b', face2: '#2b2e32', top: '#3b3e43', text: '#eef0f2', sub: '#9aa2aa', acc: '#00a0d1', ear: '#26292d' };
   return { face: '#1a1c1f', face2: '#2d3035', top: '#3c4046', text: '#eef0f2', sub: '#9aa2aa', acc: '#d63a2f', ear: '#2a2d31' };
 }
+// Rear panel of the appliance: power inlet(s), fans, console/USB, ground stud and rating label.
+function deviceBack() {
+  const m = MODELS[S.model], c = S.cfg, rack = /^\d+U/.test(m.cls), P = devPalette(S.model), vm = m.cls === 'Virtual Machine';
+  { const art = window.DEVART && DEVART.back && DEVART.back(m, c, P, vCat(m.v)); if (art) return art.replace(/^<svg /, `<svg width="${Math.round(868 * devZoom)}" `); }
+  const ent = /Enterprise|Campus|^2U|Data/.test(m.cls) || /^(4|5|6|7|8)\d{3}/.test(String(m.name).replace(/\D+/, ''));
+  const W = rack ? 860 : 700, H = vm ? 120 : rack ? (/^2U/.test(m.cls) ? 150 : 96) : 130, T = (x, y, s, cls, ex = '') => `<text x="${x}" y="${y}" class="${cls}" ${ex}>${s}</text>`;
+  const mac = (c.serial || 'X').split('').reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7), mc = Array.from({ length: 6 }, (_, k) => ((mac >> (k * 3)) & 255).toString(16).padStart(2, '0')).join(':');
+  const label = (x, y) => `<rect x="${x}" y="${y}" width="170" height="46" rx="3" fill="#e9ecef"/>${T(x + 8, y + 14, esc(m.name), 'dhost', 'fill="#111" font-weight="700"')}${T(x + 8, y + 27, 'S/N ' + esc(c.serial || ''), 'dgrp2', 'fill="#333"')}${T(x + 8, y + 39, 'MAC ' + mc, 'dgrp2', 'fill="#333"')}`;
+  const fan = (cx, cy, r) => `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="#0a0b0c" stroke="#3a3f45"/><g class="bfan" style="transform-origin:${cx}px ${cy}px">${[0, 1, 2, 3, 4].map(k => `<path d="M${cx} ${cy}L${cx + r * .8 * Math.cos(k * 1.2566)} ${cy + r * .8 * Math.sin(k * 1.2566)}A${r * .8} ${r * .8} 0 0 1 ${cx + r * .8 * Math.cos(k * 1.2566 + .9)} ${cy + r * .8 * Math.sin(k * 1.2566 + .9)}Z" fill="#2b3036"/>`).join('')}</g><circle cx="${cx}" cy="${cy}" r="${r * .22}" fill="#6b727a"/></g>`;
+  const inlet = (x, y, w, h, tag) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#23272c" stroke="#0c0d0f"/><rect x="${x + 10}" y="${y + h / 2 - 14}" width="46" height="28" rx="2" fill="#0a0b0c" stroke="#8d949b"/><path d="M${x + 22} ${y + h / 2 - 5}h22M${x + 22} ${y + h / 2 + 5}h22M${x + 33} ${y + h / 2 - 10}v4" stroke="#c9a24a" stroke-width="2"/>${T(x + 66, y + h / 2 - 2, 'AC INPUT', 'dgrp2', 'fill="#9aa2aa"')}${T(x + 66, y + h / 2 + 11, tag, 'dgrp2', 'fill="#9aa2aa"')}<circle cx="${x + w - 14}" cy="${y + 12}" r="3.4" class="led led-pwr"/><rect x="${x + w - 40}" y="${y + h - 14}" width="30" height="6" rx="3" fill="#0a0b0c"/>`;
+  let body;
+  if (vm) body = `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="10" fill="url(#dface)" stroke="#4a5058"/>${T(W / 2, 54, 'Virtual appliance — no physical rear panel', 'dmodel', `fill="${P.text}" text-anchor="middle"`)}${T(W / 2, 76, `vCPU ${m.cpu} · ${m.ram} GB RAM · virtual disk · serial console via hypervisor`, 'dhost', `fill="${P.sub}" text-anchor="middle"`)}`;
+  else if (rack) {
+    const two = /^2U/.test(m.cls), n = ent || two ? 2 : 1, ph = H - 18;
+    body = `<g filter="url(#dshadow)"><rect x="24" y="4" width="${W - 48}" height="${H - 8}" rx="2" fill="url(#dface)" stroke="#0c0d0f"/>${[0, 1].map(s => `<rect x="${s ? W - 24 : 0}" y="4" width="24" height="${H - 8}" rx="2" fill="${P.ear}" stroke="#0c0d0f"/>`).join('')}
+      ${Array.from({ length: n }, (_, k) => inlet(36 + k * 190, 9, 180, ph, 'PSU ' + (k + 1) + (n > 1 ? ' (redundant)' : ''))).join('')}
+      ${(two ? [0, 1, 2, 3] : [0, 1]).map(k => fan(450 + k * (two ? 60 : 58), ph / 2 + 5, two ? 24 : 18)).join('')}
+      ${T(36 + n * 190, ph + 4, 'Console RJ45 · USB · reset on front panel', 'dgrp2', `fill="${P.sub}"`)}
+      ${label(W - 24 - 190, H / 2 - 23)}<circle cx="${W - 44}" cy="${H - 14}" r="4" fill="#8d949b" stroke="#2a2d31"/>${T(W - 56, H - 11, 'GND', 'dgrp2', `fill="${P.sub}" text-anchor="end"`)}</g>`;
+  } else {
+    const fanless = /fanless/i.test(m.cls) || ['modem', 'bridge', 'gateway', 'hub', 'tap'].includes(vCat(m.v));
+    body = `<g filter="url(#dshadow)"><rect x="8" y="6" width="${W - 16}" height="${H - 18}" rx="7" fill="url(#dface)" stroke="#0c0d0f"/>
+      <rect x="40" y="${H - 12}" width="34" height="6" rx="2" fill="#0b0c0d"/><rect x="${W - 74}" y="${H - 12}" width="34" height="6" rx="2" fill="#0b0c0d"/>
+      <g><title>DC power jack</title><circle cx="70" cy="52" r="15" fill="#0a0b0c" stroke="#8d949b" stroke-width="2"/><circle cx="70" cy="52" r="4" fill="#c9a24a"/>${T(70, 84, 'DC IN 12V', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}</g>
+      <g><title>Power switch</title><rect x="116" y="40" width="26" height="24" rx="3" fill="#0a0b0c" stroke="#8d949b"/><rect x="123" y="44" width="12" height="16" rx="2" fill="#3a3f45"/>${T(129, 84, 'POWER', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}</g>
+      <g><title>Kensington lock slot</title><rect x="164" y="46" width="22" height="12" rx="6" fill="#0a0b0c" stroke="#8d949b"/>${T(175, 84, 'LOCK', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`)}</g>
+      ${fanless ? Array.from({ length: 14 }, (_, k) => `<rect x="${250 + k * 14}" y="24" width="6" height="${H - 58}" rx="3" fill="#000" opacity=".5"/>`).join('') + T(348, H - 22, 'Fanless — passive heat-sink venting', 'dgrp2', `fill="${P.sub}" text-anchor="middle"`) : fan(300, H / 2 - 4, 26) + fan(370, H / 2 - 4, 26) + vent(425)}
+      ${label(W - 210, 26)}<circle cx="${W - 36}" cy="${H - 26}" r="4" fill="#8d949b" stroke="#2a2d31"/></g>`;
+  }
+  function vent(x) { return Array.from({ length: 4 }, (_, k) => `<rect x="${x + k * 14}" y="30" width="6" height="${H - 64}" rx="3" fill="#000" opacity=".5"/>`).join(''); }
+  return `<svg viewBox="-4 -4 ${W + 8} ${H + 8}" width="${Math.round((W + 8) * devZoom)}" role="img" aria-label="${esc(m.name)} rear panel"><defs>
+    <linearGradient id="dface" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.face2}"/><stop offset=".55" stop-color="${P.face}"/><stop offset="1" stop-color="${P.face}"/></linearGradient>
+    <filter id="dshadow" x="-5%" y="-10%" width="110%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".55"/></filter></defs>${body}</svg>`;
+}
 function deviceView() {
-  const m = MODELS[S.model], c = S.cfg, vm = m.cls === 'Virtual Machine', rack = /^1U/.test(m.cls), P = devPalette(S.model);
+  const m = MODELS[S.model], c = S.cfg, vm = m.cls === 'Virtual Machine', rack = /^\d+U/.test(m.cls), P = devPalette(S.model);
   const isSmall = i => i.role === 'mgmt' || /^(mgmt|ha|management|console)/i.test(i.name);
   const grp = i => V().portGroup ? V().portGroup(i) : isSmall(i) ? 'MGMT / HA' : i.role === 'wan' ? 'WAN' : (i.role === 'dmz' || /dmz/i.test(i.name)) ? 'DMZ' : 'LAN';
   const lbl0 = n => { const s = n.replace(/^(internal|port|ethernet\d+\/|Port|GigabitEthernet\d+\/|Ethernet\d+\/|igc|ix|mvneta|vtnet|Management\d+\/)/, ''); return (s && s !== n ? (/^Management/.test(n) ? 'MGMT' : /^ix/.test(n) ? 'X' + s : s) : n).toUpperCase(); };
@@ -368,29 +478,35 @@ function deviceView() {
     const half = `M${xa} ${base}C${xa} ${base + L / 2} ${(3 * xa + xb) / 4} ${base + L * 3 / 4} ${(xa + xb) / 2} ${base + L * 3 / 4}`;
     const mx = (xa + xb) / 2, my = base + lane(k), dur = (1.6 + k * .25).toFixed(2);
     return `<g class="dflow ${ok ? 'ok' : 'bad'}"><title>${esc(l.msg)} · ${ok ? 'allowed' : 'denied'} · policy ${esc(String(l.policy))}</title>
-      <path d="${d}" class="darc"/>${ok ? '' : `<path d="${half}" class="darc hot"/><text x="${mx}" y="${my + 4}" class="dx">✕</text>`}
-      <circle r="4.5" class="dpkt"><animateMotion dur="${dur}s" repeatCount="indefinite" path="${ok ? d : half}"/></circle>
+      <path d="${d}" class="dwire"/>${ok ? '' : `<path d="${half}" class="dwire hot"/>`}
+      <path d="${ok ? d : half}" class="dcur" style="animation-duration:${(0.9 + k * .15).toFixed(2)}s"/>
+      <path d="${ok ? d : half}" class="dcur2" style="animation-duration:${(0.9 + k * .15).toFixed(2)}s"/>
+      ${ok ? '' : `<text x="${mx}" y="${my + 4}" class="dx">✕</text>`}
+      ${[0, 1, 2].map(i => `<circle r="2.6" class="dpkt"><animateMotion dur="${dur}s" begin="${(-i * dur / 3).toFixed(2)}s" repeatCount="indefinite" path="${ok ? d : half}"/></circle>`).join('')}
       <circle cx="${ok ? mx : mx}" cy="${ok ? my : my + 16}" r="8" class="dnum"/><text x="${mx}" y="${(ok ? my : my + 16) + 3.5}" class="dnumt">${k + 1}</text></g>`;
   }).join('');
   const LY = base + (flows.length ? lane(flows.length - 1) + 44 : 0);
-  const list = flows.map(({ l }, k) => { const ok = l.action === 'accept'; return `<g class="dflow ${ok ? 'ok' : 'bad'}"><circle cx="${X0 > 40 ? 40 : 24}" cy="${LY + k * 20}" r="8" class="dnum"/><text x="${X0 > 40 ? 40 : 24}" y="${LY + k * 20 + 3.5}" class="dnumt">${k + 1}</text><text x="${(X0 > 40 ? 40 : 24) + 16}" y="${LY + k * 20 + 4}" class="dlist"><tspan class="${ok ? 'tok' : 'tbad'}">${ok ? '✔ allow' : '✖ deny '}</tspan>  ${esc(l.msg)}   ${esc(l.srcintf || '')} → ${esc(l.dstintf || '')}   ${ok ? 'policy ' + esc(String(l.policy)) : 'policy ' + esc(String(l.policy))}</text></g>`; }).join('');
-  const SH = H + TH + (flows.length ? flows.length * 20 + 10 : 0);
-  const svg = `<svg viewBox="-4 -4 ${W + 8} ${SH + 8}" width="${Math.round((W + 8) * devZoom)}" role="img" aria-label="${esc(m.name)} front panel with live traffic"><defs>
+  const flowRows = flows.map(({ l }, k) => { const ok = l.action === 'accept'; return `<div class="flrow ${ok ? 'ok' : 'bad'}"><span class="flnum">${k + 1}</span><b class="${ok ? 'tok' : 'tbad'}">${ok ? '✔ allow' : '✖ deny'}</b><span class="flmsg">${esc(l.msg)}</span><span class="flpath">${esc(l.srcintf || '')} → ${esc(l.dstintf || '')}</span><span class="flpol">policy ${esc(String(l.policy))}</span></div>`; }).join('');
+  const SH = H + TH, back = devSide === 'back', both = devSide === 'both';
+  const art = window.DEVART && DEVART.svg(m, c, P, vCat(m.v));
+  const svg = art ? art.replace(/^<svg /, `<svg width="${Math.round(868 * devZoom)}" `) : `<svg viewBox="-4 -4 ${W + 8} ${SH + 8}" width="${Math.round((W + 8) * devZoom)}" role="img" aria-label="${esc(m.name)} front panel with live traffic"><defs>
     <linearGradient id="dface" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.face2}"/><stop offset=".55" stop-color="${P.face}"/><stop offset="1" stop-color="${P.face}"/></linearGradient>
     <linearGradient id="dtop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.top}" stop-opacity=".55"/><stop offset="1" stop-color="${P.top}"/></linearGradient>
     <linearGradient id="dmetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e7ea"/><stop offset=".5" stop-color="#a9b0b6"/><stop offset="1" stop-color="#7d848b"/></linearGradient>
     <filter id="dshadow" x="-5%" y="-10%" width="110%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".55"/></filter></defs>
-    ${chassis}${brackets}${c.interfaces.map(port).join('')}${list}${arcs || `<text x="${W / 2}" y="${H + 34}" class="dflbl" text-anchor="middle">No traffic yet — waiting for flows…</text>`}</svg>`;
-  return `<div class="card devcard"><div class="devhead"><h3>Device</h3><span class="muted">${esc(m.name)} · live traffic</span><span class="grow"></span>
-    <span class="devlegend"><i class="ok"></i>allowed <i class="bad"></i>denied</span>
+    ${chassis}${brackets}${c.interfaces.map(port).join('')}${arcs || `<text x="${W / 2}" y="${H + 34}" class="dflbl" text-anchor="middle">No traffic yet — waiting for flows…</text>`}</svg>`;
+  return `<div class="card devcard"><div class="devhead"><h3>Device</h3><span class="muted">${esc(m.name)} · ${back ? 'rear panel' : both ? 'front and rear' : art ? 'front view' : 'live traffic'}</span><span class="grow"></span>
+    <span class="devside" role="group" aria-label="Side"><button class="btn sm ${devSide === 'front' ? 'on' : ''}" data-act="dside" data-s="front">Front</button><button class="btn sm ${back ? 'on' : ''}" data-act="dside" data-s="back">Back</button><button class="btn sm ${both ? 'on' : ''}" data-act="dside" data-s="both">Both sides</button></span>
+    ${back || art ? '' : '<span class="devlegend"><i class="ok"></i>allowed <i class="bad"></i>denied</span>'}
     <span class="devzoom" role="group" aria-label="Zoom"><button class="btn sm" data-act="dz" data-z="-" title="Zoom out" aria-label="Zoom out">−</button><span class="devpct">${Math.round(devZoom * 100)}%</span><button class="btn sm" data-act="dz" data-z="+" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" data-act="dz" data-z="fit" title="Fit to width">Fit</button></span></div>
-    <div class="devwrap" id="devwrap">${svg}</div></div>`;
+    <div class="devwrap" id="devwrap">${back ? deviceBack() : both ? '<div class="sidelbl">Front panel</div>' + deviceImage('devboth') + '<div class="sidelbl">Rear panel</div>' + deviceBack() : svg}</div></div>
+  ${flows.length && !back ? `<div class="card flowcard"><div class="devhead"><h3>Live traffic</h3><span class="muted">latest ${flows.length} flows · numbers match the arcs above</span></div><div class="flrows">${flowRows}</div></div>` : ''}`;
 }
 // Front-panel picture for the boot and login screens: the live device drawing without traffic arcs or zoom controls.
 function deviceImage(cls = '') {
   if (!S || !S.model || !S.cfg) return '';
-  const keep = S.logs; S.logs = []; let h;
-  try { h = deviceView(); } catch (e) { return ''; } finally { S.logs = keep; }
+  const keep = S.logs, side = devSide; S.logs = []; devSide = 'front'; let h;
+  try { h = deviceView(); } catch (e) { return ''; } finally { S.logs = keep; devSide = side; }
   const m = /<svg[\s\S]*<\/svg>/.exec(h); if (!m) return '';
   const svg = m[0].replace(/<text[^>]*class="dflbl"[^>]*>[\s\S]*?<\/text>/, '').replace(/ width="\d+"/, ' width="100%"')
     .replace(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/, (a, x, y, w, hh) => `viewBox="${x} ${y} ${w} ${Math.max(40, +hh - 56)}"`);
@@ -468,6 +584,35 @@ function fpRender() {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && fpOpen) { fpOpen = false; fpRender(); } });
 
 // ---------- pages ----------
+// ---------- live console log window (firewall dashboards) ----------
+// Turns the device's own log entries into lines in the vendor's native log format.
+function fwLogLine(l) {
+  const k = MODELS[S.model].v, host = S.cfg.hostname, d = new Date((l.t || ts()).replace(' ', 'T') + 'Z'), p2 = n => String(n).padStart(2, '0');
+  const D = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`, T = `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`;
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()], SYS = `${MON} ${String(d.getUTCDate()).padStart(2)} ${T}`;
+  const m = /^(\S+) -> (\S+?):(\S+) (\S+)$/.exec(l.msg || ''), act = l.action === 'accept', pr = m ? m[4].toLowerCase() : '', pn = { tcp: 6, udp: 17, icmp: 1 }[pr] || 0;
+  const sp = 1024 + ((m ? m[1].length * 977 + (+m[3] || 0) : 7) % 60000);
+  if (l.type === 'traffic' && m) {
+    const [, src, dst, port] = m;
+    if (k === 'fgt') return `date=${D} time=${T} devname="${host}" logid="0000000013" type="traffic" subtype="forward" level="notice" srcip=${src} srcport=${sp} srcintf="${l.srcintf || ''}" dstip=${dst} dstport=${port} dstintf="${l.dstintf || ''}" proto=${pn} service="${l.svc || ''}" policyid=${l.policy} action="${act ? 'accept' : 'deny'}"`;
+    if (k === 'pan') return `${SYS} ${host} 1,${D.replace(/-/g, '/')} ${T},TRAFFIC,end,from=${l.srcintf || ''},to=${l.dstintf || ''},src=${src},dst=${dst},sport=${sp},dport=${port},proto=${pr},rule=${l.policy},app=${l.svc || 'incomplete'},action=${act ? 'allow' : 'deny'}`;
+    if (k === 'sfos') return `device="SFW" date=${D} time=${T} log_type="Firewall" log_component="Firewall Rule" log_subtype="${act ? 'Allowed' : 'Denied'}" status="${act ? 'Allow' : 'Deny'}" fw_rule_id=${l.policy} src_ip=${src} src_port=${sp} dst_ip=${dst} dst_port=${port} protocol="${pr.toUpperCase()}" in_interface="${l.srcintf || ''}"`;
+    if (k === 'pf') return `${SYS} ${host} filterlog[${rnd(10000, 99999)}]: ${l.policy},,,${rnd(1e9, 1.9e9)},${l.srcintf || ''},match,${act ? 'pass' : 'block'},in,4,0x0,,64,${rnd(1, 65000)},0,DF,${pn},${pr},60,${src},${dst},${sp},${port},0`;
+    if (k === 'asa') return act ? `${SYS} ${d.getUTCFullYear()}: %ASA-6-302013: Built inbound ${pr.toUpperCase()} connection ${rnd(1000, 99999)} for ${l.srcintf || 'inside'}:${src}/${sp} (${src}/${sp}) to ${l.dstintf || 'outside'}:${dst}/${port} (${dst}/${port})` : `${SYS} ${d.getUTCFullYear()}: %ASA-4-106023: Deny ${pr} src ${l.srcintf || 'inside'}:${src}/${sp} dst ${l.dstintf || 'outside'}:${dst}/${port} by access-group "${l.policy}"`;
+  }
+  const msg = l.msg || '';
+  if (k === 'fgt') return `date=${D} time=${T} devname="${host}" logid="0100032001" type="event" subtype="${l.sub || 'system'}" level="information" msg="${msg}"`;
+  if (k === 'pan') return `${SYS} ${host} 1,${D.replace(/-/g, '/')} ${T},SYSTEM,${l.sub || 'general'},informational,"${msg}"`;
+  if (k === 'sfos') return `device="SFW" date=${D} time=${T} log_type="Event" log_component="${(l.sub || 'System')}" status="Successful" message="${msg}"`;
+  if (k === 'pf') return `${SYS} ${host} ${l.sub || 'php-fpm'}[${rnd(100, 999)}]: ${msg}`;
+  if (k === 'asa') return `${SYS} ${d.getUTCFullYear()}: %ASA-5-111008: User 'admin' executed ${l.sub || 'event'}: ${msg}`;
+  return `${T} ${msg}`;
+}
+function fwTermCard() {
+  const lines = (S.logs || []).slice(0, 16).reverse().map(fwLogLine);
+  return `<div class="card termcard" aria-label="Live console log"><div class="termbar"><i></i><i></i><i></i><span>${esc(S.cfg.hostname)} — console log</span><em>● live</em></div><div class="termlog">${lines.map(l => `<div title="${esc(l)}">${esc(l)}</div>`).join('')}<div><span class="termcur">█</span></div></div></div>`;
+}
+
 const PAGES = {
   dashboard() {
     const m = MODELS[S.model], c = S.cfg, f = S.flow, L = a => a[a.length - 1];
@@ -475,6 +620,7 @@ const PAGES = {
     return `<h2>Dashboard</h2><div class="grid">
     <div class="card"><h3 style="margin-bottom:10px">System Information</h3><dl class="kv"><dt>Hostname</dt><dd>${esc(c.hostname)}</dd><dt>Model</dt><dd>${m.name}</dd><dt>Serial</dt><dd class="mono">${c.serial}</dd><dt>Firmware</dt><dd>${V().fw}</dd><dt>Mode</dt><dd>${V().mode}</dd><dt>Uptime</dt><dd>${ago(S.boot)}</dd><dt>vCPU / RAM</dt><dd>${m.cpu} cores / ${m.ram} GB</dd><dt>Timezone</dt><dd>${esc(c.timezone)}</dd></dl></div>
     <div class="card"><h3>Resources</h3><div class="row" style="justify-content:space-between;margin-top:8px"><span>CPU</span><b>${L(f.cpu)}%</b></div>${spark(f.cpu)}<div class="row" style="justify-content:space-between"><span>Memory</span><b>${L(f.mem)}%</b></div><div class="meter"><b style="width:${L(f.mem)}%"></b></div><div class="row" style="justify-content:space-between"><span>Sessions</span><b>${L(f.ses)} / ${m.sess}</b></div>${spark(f.ses, Math.max(...f.ses, 60))}</div>
+    ${fwTermCard()}
     ${deviceView()}
     <div class="card"><h3 style="margin-bottom:10px">Top ${V().ruleWord}</h3>${tbl(['ID', 'Name', 'Hits'], topPol.map(p => `<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${p.hits}</td></tr>`))}</div>
     <div class="card"><h3 style="margin-bottom:10px">Recent logs</h3>${tbl(['Time', 'Message'], S.logs.slice(0, 6).map(l => `<tr><td class="mono">${l.t.slice(11)}</td><td style="white-space:normal">${esc(l.msg)}</td></tr>`))}</div></div>`;
@@ -612,7 +758,11 @@ function editVpn(n) {
 // ---------- events ----------
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT') return; const a = t.dataset.act, d = t.dataset;
+  if (a.startsWith('labs-') && window.LABS) { LABS.act(a, d, t, e); return; }
   if (a.startsWith('lab-') && window.LAB) { LAB.act(a, d, t, e); return; }
+  if (a.startsWith('room-') && window.ROOM) { ROOM.act(a, d, t, e); return; }
+  if (a.startsWith('draw-') && window.DRAW) { DRAW.act(a, d, t, e); return; }
+  if (a.startsWith('hands-') && window.HANDS) { HANDS.act(a, d, t, e); return; }
   const pol = () => S.cfg.policies.find(p => p.id === +d.id);
   switch (a) {
     case 'nav': navOpen = !navOpen; $('.shell')?.classList.toggle('open', navOpen); break;
@@ -631,10 +781,14 @@ document.addEventListener('click', e => {
     case 'navg': navCollapsed.has(d.g) ? navCollapsed.delete(d.g) : navCollapsed.add(d.g); t.parentElement.classList.toggle('collapsed'); break;
     case 'theme': setTheme(theme() === 'dark' ? 'light' : 'dark'); render(); break;
     case 'logout': authed = false; sessionStorage.removeItem('fwemu.auth'); render(); break;
-    case 'cat': homeCat = d.k; homeVendor = ''; homeQ = ''; localStorage.setItem('emu.cat', d.k); renderHome(); break;
+    case 'hq-go': hqOpen = false; powerOn(d.id); break;
+    case 'hl': homeLayer = d.k; homeVendor = ''; renderHome(); break;
+    case 'cat': homeCat = d.k; homeLayer = ''; homeVendor = ''; homeQ = ''; localStorage.setItem('emu.cat', d.k); renderHome(); break;
+    case 'layout': homeLayout = d.k; localStorage.setItem('emu.hlayout', d.k); renderHome(); break;
     case 'hv': homeVendor = d.k; renderHome(); break;
     case 'sel': selModel = d.id; renderSelect(); break;
     case 'pwr': { if (t.classList.contains('on')) break; t.classList.add('on'); t.closest('.mcard').classList.add('booting'); const id = d.id; setTimeout(() => { powerOn(id, true); doBoot(); }, 750); break; }
+    case 'dside': devSide = ['back', 'both'].includes(d.s) ? d.s : 'front'; renderPage(); break;
     case 'dz': { if (d.z === 'fit') devFit(); else devZoom = Math.max(.4, Math.min(3, +(devZoom * (d.z === '+' ? 1.25 : .8)).toFixed(2))); renderPage(); break; }
     case 'pwroff': if (confirm(`Power off ${MODELS[S.model].name}? Its configuration is kept and restored at next power on.`)) { t.classList.remove('on'); t.classList.add('off'); setTimeout(powerOff, 650); } break;
     case 'chmodel': if (confirm('Change model? This erases the current configuration.')) { authed = false; sessionStorage.removeItem('fwemu.auth'); selModel = null; S = { model: null }; save(); render(); } break;

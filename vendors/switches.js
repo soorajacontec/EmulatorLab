@@ -25,7 +25,7 @@
   const isUp = p => p.status === 'up' && p.link;
   const parseNums = s => { const out = []; for (const t of String(s).split(',')) { const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(t); if (!m) return null; const a = +m[1], b = m[2] ? +m[2] : a; if (b < a || b - a > 4094) return null; for (let k = a; k <= b; k++) out.push(k); } return out; };
   const fmtNums = a => { const s = [...new Set(a)].sort((x, y) => x - y), r = []; for (let i = 0; i < s.length;) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; r.push(j > i ? `${s[i]}-${s[j]}` : `${s[i]}`); i = j + 1; } return r.join(','); };
-  const chg = msg => addLog('event', 'config', msg);
+  const chg = msg => { addLog('event', 'config', msg); termPush('cfg', { msg }); };
   const upN = () => S.cfg.interfaces.filter(isUp).length;
   const pre = (a, ...r) => r.some(w => a.toLowerCase().startsWith(w));
 
@@ -49,8 +49,55 @@
     });
     return out;
   }
+  // ---------- live console log (shown as a terminal window on the dashboard) ----------
+  const TS = { m: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+  function stamp(style) {
+    const d = new Date(), p2 = n => String(n).padStart(2, '0'), hms = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+    return style === 'cisco' ? `*${TS.m[d.getMonth()]} ${String(d.getDate()).padStart(2)} ${hms}.${String(d.getMilliseconds()).padStart(3, '0')}:`
+      : style === 'pc' ? `${p2(d.getMonth() + 1)}/${p2(d.getDate())}/${String(d.getFullYear()).slice(2)} ${hms}`
+      : style === 'dl' ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${hms}`
+      : `${TS.m[d.getMonth()]} ${p2(d.getDate())} ${d.getFullYear()} ${hms}`;
+  }
+  const logStyle = () => { const v = MODELS[S.model].v; return v === 'hp-sw' || v === 'aruba-sw' ? 'pc' : v === 'dlink-sw' ? 'dl' : v === 'tplink-sw' ? 'tp' : 'cisco'; };
+  // one realistic-looking message per call, in the dialect of the vendor
+  function logLine(kind, a = {}) {
+    const st = logStyle(), t = stamp(st), P = a.port || 'Gi1/0/1';
+    const T = {
+      mac: { cisco: `%SW_MATM-6-MACFLAP_NOTIF: Learned host ${a.mac} on port ${P} in vlan ${a.vlan}`, pc: `I ${t} 00435 ports: MAC ${a.mac} learned on port ${P}, VLAN ${a.vlan}`, dl: `INFO(6) MAC ${a.mac} learned on port ${P} VLAN ${a.vlan}`, tp: `[INFO] MAC ${a.mac} learned on ${P}, VLAN ${a.vlan}` },
+      stp: { cisco: `%SPANTREE-5-TOPOTRAP: Topology Change Trap for vlan ${a.vlan}`, pc: `I ${t} 00841 stp: topology change on port ${P}`, dl: `INFO(6) Topology changed, port ${P} forwarding`, tp: `[INFO] STP topology change detected on ${P}` },
+      snmp: { cisco: '%SNMP-5-COLDSTART: SNMP poll from 192.168.1.50', pc: `I ${t} 00071 snmp: GET request from 192.168.1.50`, dl: 'INFO(6) SNMP GET from 192.168.1.50', tp: '[INFO] SNMP GET request from 192.168.1.50' },
+      auth: { cisco: '%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: admin] [Source: 192.168.1.20] [localport: 22]', pc: `I ${t} 00157 mgr: admin logged in from 192.168.1.20`, dl: 'INFO(6) Successful login through Web (Username: admin, IP: 192.168.1.20)', tp: '[INFO] admin login from 192.168.1.20 (WEB)' },
+      cpu: { cisco: `%SYS-6-CPUHOG: CPU ${a.cpu}%, memory ${a.mem}% used`, pc: `I ${t} 00600 system: CPU ${a.cpu}% memory ${a.mem}%`, dl: `INFO(6) CPU utilization ${a.cpu}%, memory ${a.mem}%`, tp: `[INFO] CPU ${a.cpu}% MEM ${a.mem}%` },
+      poe: { cisco: `%ILPOWER-5-POWER_GRANTED: Interface ${P}: Power granted ${a.w} W`, pc: `I ${t} 00800 poe: port ${P} delivering ${a.w} W`, dl: `INFO(6) PoE port ${P} power ${a.w} W`, tp: `[INFO] PoE ${P}: ${a.w} W delivered` },
+      cfg: { cisco: `%SYS-5-CONFIG_I: Configured from web by admin (${a.msg || 'change'})`, pc: `I ${t} 00157 mgr: configuration changed by admin (${a.msg || 'change'})`, dl: `INFO(6) Configuration changed by admin: ${a.msg || 'change'}`, tp: `[NOTICE] Configuration changed: ${a.msg || 'change'}` },
+      boot: { cisco: `%SYS-5-RESTART: System restarted -- ${a.msg || ''}`, pc: `I ${t} 00061 system: ${a.msg || 'system started'}`, dl: `INFO(6) ${a.msg || 'System started'}`, tp: `[NOTICE] ${a.msg || 'System started'}` },
+    };
+    const body = T[kind][st];
+    return st === 'cisco' ? `${t} ${body}` : st === 'tp' ? `${t} ${body}` : st === 'pc' ? body : `${t} ${body}`;
+  }
+  function termPush(kind, a) { if (!S || !S.cfg) return; S.term = S.term || []; S.term.push(logLine(kind, a)); if (S.term.length > 120) S.term.splice(0, S.term.length - 120); }
+  function termSeed() {
+    if (S.term && S.term.length) return;
+    const m = MODELS[S.model]; S.term = [];
+    termPush('boot', { msg: `${m.name} ready, ${m.ports.length} ports` }); termPush('cpu', { cpu: 14, mem: 36 });
+    (S.cfg.macs || []).slice(0, 4).forEach(x => termPush('mac', { mac: x.mac, port: x.port, vlan: x.vlan })); termPush('auth'); termPush('snmp');
+  }
+  function termTick() {
+    const c = S.cfg, r = Math.random(), live = c.interfaces.filter(isUp), p = live.length ? pick(live) : c.interfaces[0], mac = (c.macs || []).length ? pick(c.macs) : null;
+    if (r < .34 && mac) termPush('mac', { mac: mac.mac, port: mac.port, vlan: mac.vlan });
+    else if (r < .5) termPush('snmp');
+    else if (r < .64) termPush('stp', { port: p.name, vlan: p.vlan || 1 });
+    else if (r < .78) termPush('cpu', { cpu: S.flow.cpu[S.flow.cpu.length - 1], mem: S.flow.mem[S.flow.mem.length - 1] });
+    else if (r < .9 && MODELS[S.model].poe && p.poe) termPush('poe', { port: p.name, w: (rnd(30, 150) / 10).toFixed(1) });
+    else if (r < .95) termPush('auth');
+  }
+  function termCard() {
+    termSeed(); const lines = S.term.slice(-16);
+    return `<div class="card termcard" aria-label="Live console log"><div class="termbar"><i></i><i></i><i></i><span>${esc(S.cfg.hostname)} — console log</span><em>● live</em></div><div class="termlog">${lines.map(l => `<div title="${esc(l)}">${esc(l)}</div>`).join('')}<div><span class="termcur">█</span></div></div></div>`;
+  }
   function onTick() {
     const c = S.cfg; if (!c.macs) return;
+    termTick();
     const live = c.interfaces.filter(isUp), p = live.length && pick(live);
     if (p && Math.random() < .35 && c.macs.length < 120) c.macs.push({ mac: newMac(), vlan: p.mode === 'trunk' ? pick(vids()) : p.vlan, port: p.name, type: 'dynamic' });
     if (c.macs.length > 5 && Math.random() < .15) c.macs.splice(rnd(0, c.macs.length - 1), 1);
@@ -103,6 +150,7 @@
       return `<h2>Dashboard</h2><div class="grid">
       <div class="card"><h3 style="margin-bottom:10px">System Information</h3><dl class="kv"><dt>Hostname</dt><dd>${esc(c.hostname)}</dd><dt>Model</dt><dd>${esc(m.name)}</dd><dt>Serial</dt><dd class="mono">${c.serial}</dd><dt>Firmware</dt><dd>${esc(VD().fw)}</dd><dt>Uptime</dt><dd>${ago(S.boot)}</dd>
       <dt>Management IP</dt><dd class="mono">${g.ip}/${prefixOf(g.mask)} (VLAN ${g.vlan})</dd><dt>Gateway</dt><dd class="mono">${g.gw || '—'}</dd><dt>Ports up</dt><dd>${upN()} / ${c.interfaces.length}</dd><dt>VLANs</dt><dd>${c.vlans.length}</dd><dt>Spanning tree</dt><dd>${esc(c.stp.mode)}</dd><dt>Config</dt><dd>${c.saved ? '<span class="tag ok">saved</span>' : '<span class="tag warn">unsaved changes</span>'}</dd></dl></div>
+      ${termCard()}
       <div class="card"><h3>Resources</h3><div class="row" style="justify-content:space-between;margin-top:8px"><span>CPU</span><b>${L(f.cpu)}%</b></div>${spark(f.cpu)}<div class="row" style="justify-content:space-between"><span>Memory</span><b>${L(f.mem)}%</b></div><div class="meter"><b style="width:${L(f.mem)}%"></b></div><div class="row" style="justify-content:space-between"><span>MAC entries</span><b>${c.macs.length}</b></div><div class="row" style="justify-content:space-between"><span>Switching capacity</span><b>${esc(m.cap || '—')}</b></div></div>
       ${deviceView()}
       <div class="card"><h3 style="margin-bottom:10px">VLANs</h3>${tbl(['ID', 'Name', 'Untagged', 'Tagged'], c.vlans.map(v => { const x = memb(v.id); return `<tr><td>${v.id}</td><td>${esc(v.name)}</td><td>${x.u.length}</td><td>${x.t.length}</td></tr>`; }))}</div>
@@ -117,6 +165,12 @@
     macs() {
       const c = S.cfg, s = VD().macFmt;
       return `<h2>MAC Address Table</h2><div class="toolbar"><button class="btn" data-act="sw-mclr">Clear dynamic entries</button><span class="muted">${c.macs.length} entries</span></div>${tbl(['MAC address', 'VLAN', 'Port', 'Type'], c.macs.slice().sort((a, b) => a.vlan - b.vlan).map(e => `<tr><td class="mono">${fmtMac(e.mac, s)}</td><td>${e.vlan}</td><td>${esc(e.port)}</td><td>${e.type}</td></tr>`))}`;
+    },
+    stp() {
+      const c = S.cfg, root = c.stp.priority <= 32768;
+      return `<h2>Spanning Tree</h2><div class="toolbar"><button class="btn pri" data-act="sw-stp">Edit global settings</button></div>
+      <div class="card" style="margin-bottom:14px"><dl class="kv"><dt>Mode</dt><dd>${esc(c.stp.mode.toUpperCase())}</dd><dt>Bridge priority</dt><dd>${c.stp.priority}</dd><dt>Root bridge</dt><dd>${root ? 'This switch' : 'Upstream device'}</dd><dt>Bridge MAC</dt><dd class="mono">${fmtMac('00:50:56:11:22:33', VD().macFmt)}</dd></dl></div>
+      ${tbl(['Port', 'Role', 'State', 'Cost', 'Edge'], c.interfaces.map(p => { const up = p.link && p.status === 'up', upl = p.role === 'uplink'; return `<tr><td><b>${esc(p.name)}</b></td><td>${!up ? '—' : upl ? (root ? 'Designated' : 'Root') : 'Designated'}</td><td>${!up ? 'Disabled' : 'Forwarding'}</td><td>${upl ? 4 : 19}</td><td>${upl ? 'No' : 'Yes'}</td></tr>`; }))}`;
     },
     logs() {
       return `<h2>Event Log</h2><div class="toolbar"><button class="btn" data-act="lg-clr">Clear</button></div>${tbl(['Time', 'Type', 'Message'], S.logs.map(l => `<tr><td class="mono">${l.t}</td><td>${l.sub || l.type}</td><td style="white-space:normal">${esc(l.msg)}</td></tr>`), 'No events')}`;
@@ -148,6 +202,7 @@
       case 'sw-vadd': vlanForm(); break;
       case 'sw-vedit': vlanForm(+d.id); break;
       case 'sw-vdel': confirmDel(`Delete VLAN ${d.id}? Ports in it move to VLAN 1.`, () => { delVlan(+d.id); S.cfg.saved = false; chg(`VLAN ${d.id} deleted`); }); break;
+      case 'sw-stp': openForm('Spanning Tree — global settings', [{ k: 'mode', l: 'Mode', t: 'select', o: ['stp', 'rstp', 'mst', 'pvst', 'rapid-pvst'] }, { k: 'priority', l: 'Bridge priority (0-61440, steps of 4096)' }], { mode: S.cfg.stp.mode, priority: S.cfg.stp.priority }, v => { const n = +v.priority; if (!(n >= 0 && n <= 61440 && n % 4096 === 0)) return 'Priority must be a multiple of 4096 (0-61440)'; S.cfg.stp = { mode: v.mode, priority: n }; S.cfg.saved = false; chg(`Spanning-tree ${v.mode}, priority ${n}`); }); break;
       case 'sw-mclr': S.cfg.macs = []; chg('Dynamic MAC entries cleared'); save(); renderPage(); break;
     }
   }
@@ -401,6 +456,34 @@
   }
 
   // ---------- vendor registration ----------
+  // ---------- vendor-style web UI skins ----------
+  // Same switch engine, but each family gets its own menu tree, page names, header brand and colours
+  // (colours/layout live in styles.css under body[data-skin=...]). Inspired by, not copied from, the real UIs.
+  const G = (name, items) => [name, items];
+  const SKINS = {
+    catalyst: { brand: 'cisco', sub: 'Catalyst', home: 'dashboard',
+      nav: [G('Dashboard', [['dashboard', '◧', 'Dashboard']]), G('Monitoring', [['macs', '⌗', 'Layer2 › MAC Address Table'], ['logs', '▤', 'Logs']]), G('Configuration', [['interfaces', '⇄', 'Interfaces'], ['vlans', '▦', 'Layer2 › VLAN'], ['stp', '⌥', 'Layer2 › Spanning Tree']]), G('Administration', [['settings', '⚒', 'Management'], ['users', '☺', 'User Administration'], ['cli', '>_', 'Command Line Interface']])],
+      t: { dashboard: 'Dashboard', interfaces: 'Configuration › Interfaces › Ethernet', vlans: 'Configuration › Layer2 › VLAN', macs: 'Monitoring › Layer2 › MAC Address Table', stp: 'Configuration › Layer2 › Spanning Tree', logs: 'Monitoring › Logs', settings: 'Administration › Management', users: 'Administration › User Administration', cli: 'Administration › Command Line Interface' } },
+    nexus: { brand: 'cisco', sub: 'Nexus', nav: [G('Overview', [['dashboard', '◧', 'Switch Overview']]), G('Fabric', [['interfaces', '⇄', 'Interfaces'], ['vlans', '▦', 'VLANs / VNIs'], ['stp', '⌥', 'Spanning Tree'], ['macs', '⌗', 'MAC / ARP']]), G('Operations', [['logs', '▤', 'Events'], ['settings', '⚒', 'Switch Settings'], ['users', '☺', 'Users & RBAC'], ['cli', '>_', 'Console']])],
+      t: { dashboard: 'Switch Overview', interfaces: 'Fabric › Interfaces', vlans: 'Fabric › VLANs / VNIs', macs: 'Fabric › MAC / ARP', stp: 'Fabric › Spanning Tree', logs: 'Operations › Events', settings: 'Operations › Switch Settings', users: 'Operations › Users & RBAC', cli: 'Operations › Console' } },
+    cbs: { brand: 'cisco', sub: 'Small Business', nav: [G('Status and Statistics', [['dashboard', '◧', 'System Summary'], ['logs', '▤', 'View Log']]), G('Administration', [['settings', '⚒', 'System Settings'], ['users', '☺', 'User Accounts'], ['cli', '>_', 'Console']]), G('Port Management', [['interfaces', '⇄', 'Port Settings']]), G('VLAN Management', [['vlans', '▦', 'Create VLAN']]), G('Spanning Tree', [['stp', '⌥', 'STP Status & Global Settings']]), G('MAC Address Tables', [['macs', '⌗', 'Dynamic Addresses']])],
+      t: { dashboard: 'System Summary', interfaces: 'Port Settings', vlans: 'Create VLAN', macs: 'Dynamic Addresses', stp: 'STP Status and Global Settings', logs: 'View Log', settings: 'System Settings', users: 'User Accounts', cli: 'Console' } },
+    meraki: { brand: 'meraki', sub: 'Switching', nav: [G('Monitor', [['dashboard', '◧', 'Switches'], ['interfaces', '⇄', 'Switch ports'], ['macs', '⌗', 'Switch clients'], ['logs', '▤', 'Event log']]), G('Configure', [['vlans', '▦', 'Routing & DHCP › VLANs'], ['stp', '⌥', 'Switch settings'], ['users', '☺', 'Administrators'], ['settings', '⚒', 'General'], ['cli', '>_', 'Tools']])],
+      t: { dashboard: 'Switches › Overview', interfaces: 'Switch ports', vlans: 'Routing & DHCP', macs: 'Switch clients', stp: 'Switch settings', logs: 'Event log', settings: 'General', users: 'Administrators', cli: 'Tools' } },
+    dlink: { brand: 'D-Link', sub: 'Smart Console', nav: [G('System', [['dashboard', '◧', 'Device Information'], ['settings', '⚒', 'System Settings'], ['users', '☺', 'User Accounts']]), G('L2 Features', [['vlans', '▦', '802.1Q VLAN'], ['stp', '⌥', 'Spanning Tree'], ['macs', '⌗', 'Forwarding & Filtering']]), G('Port', [['interfaces', '⇄', 'Port Settings']]), G('Monitoring', [['logs', '▤', 'System Log']]), G('Tools', [['cli', '>_', 'CLI']])],
+      t: { dashboard: 'System › Device Information', interfaces: 'Port › Port Settings', vlans: 'L2 Features › 802.1Q VLAN', macs: 'L2 Features › Forwarding & Filtering', stp: 'L2 Features › Spanning Tree', logs: 'Monitoring › System Log', settings: 'System › System Settings', users: 'System › User Accounts', cli: 'Tools › CLI' } },
+    tplink: { brand: 'tp-link', sub: 'JetStream', nav: [G('System', [['dashboard', '◧', 'System Info'], ['settings', '⚒', 'System Settings']]), G('Switching', [['interfaces', '⇄', 'Port Config']]), G('L2 Features', [['vlans', '▦', '802.1Q VLAN'], ['macs', '⌗', 'Address Table'], ['stp', '⌥', 'Spanning Tree']]), G('System Tools', [['logs', '▤', 'System Log'], ['users', '☺', 'User Management'], ['cli', '>_', 'CLI']])],
+      t: { dashboard: 'System › System Info', interfaces: 'Switching › Port Config', vlans: 'L2 Features › 802.1Q VLAN', macs: 'L2 Features › Address Table', stp: 'L2 Features › Spanning Tree', logs: 'System Tools › System Log', settings: 'System › System Settings', users: 'System Tools › User Management', cli: 'System Tools › CLI' } },
+    hp: { brand: 'hp', sub: 'ProCurve', nav: [G('Status', [['dashboard', '◧', 'Overview'], ['interfaces', '⇄', 'Port Status'], ['logs', '▤', 'Status Log']]), G('Configuration', [['vlans', '▦', 'VLAN Management'], ['stp', '⌥', 'Spanning Tree'], ['settings', '⚒', 'Device Information']]), G('Security', [['users', '☺', 'Device Passwords']]), G('Diagnostics', [['macs', '⌗', 'MAC Address Table']]), G('Support', [['cli', '>_', 'Command Line']])],
+      t: { dashboard: 'Status › Overview', interfaces: 'Status › Port Status', vlans: 'Configuration › VLAN Management', macs: 'Diagnostics › MAC Address Table', stp: 'Configuration › Spanning Tree', logs: 'Status › Status Log', settings: 'Configuration › Device Information', users: 'Security › Device Passwords', cli: 'Support › Command Line' } },
+    aruba: { brand: 'Aruba', sub: 'AOS-S', nav: [G('Monitoring', [['dashboard', '◧', 'Overview'], ['interfaces', '⇄', 'Ports'], ['logs', '▤', 'Events']]), G('Configuration', [['vlans', '▦', 'VLANs'], ['stp', '⌥', 'Spanning Tree'], ['macs', '⌗', 'MAC Table']]), G('Maintenance', [['settings', '⚒', 'System'], ['users', '☺', 'Accounts'], ['cli', '>_', 'CLI']])],
+      t: { dashboard: 'Monitoring › Overview', interfaces: 'Monitoring › Ports', vlans: 'Configuration › VLANs', macs: 'Configuration › MAC Table', stp: 'Configuration › Spanning Tree', logs: 'Monitoring › Events', settings: 'Maintenance › System', users: 'Maintenance › Accounts', cli: 'Maintenance › CLI' } },
+    ruijie: { brand: 'Ruijie', sub: 'Web Management', nav: [G('Overview', [['dashboard', '◧', 'Device Overview']]), G('Basics', [['interfaces', '⇄', 'Port Settings'], ['vlans', '▦', 'VLAN'], ['macs', '⌗', 'MAC Address']]), G('Advanced', [['stp', '⌥', 'STP']]), G('System', [['logs', '▤', 'Log'], ['settings', '⚒', 'Management'], ['users', '☺', 'Admin Account'], ['cli', '>_', 'CLI']])],
+      t: { dashboard: 'Device Overview', interfaces: 'Basics › Port Settings', vlans: 'Basics › VLAN', macs: 'Basics › MAC Address', stp: 'Advanced › STP', logs: 'System › Log', settings: 'System › Management', users: 'System › Admin Account', cli: 'System › CLI' } },
+  };
+  const DEF_SKIN = { 'cisco-sw': 'catalyst', 'cisco-nx': 'nexus', 'meraki-sw': 'meraki', 'dlink-sw': 'dlink', 'tplink-sw': 'tplink', 'hp-sw': 'hp', 'aruba-sw': 'aruba', 'ruijie-sw': 'ruijie' };
+  const skinOf = (key, id) => key === 'cisco-sw' && /^CS-(1000|1200|1300)/.test(id) ? 'cbs' : DEF_SKIN[key];
+  const curSkin = key => { const m = S && S.model && MODELS[S.model]; return SKINS[(m && m.v === key && m.skin) || DEF_SKIN[key]] || SKINS.catalyst; };
   const DEF = { zones: false, allow: 'permit', deny: 'deny', ruleWord: 'entries', polTitle: 'VLANs', routes: 'Routing', users: 'Accounts', settings: 'System', mode: 'Layer 2 switching', anyAddr: 'any', anySvc: 'any', builtinSvc: [], sslOpts: [], logOpts: [], logsTitle: 'Event Log',
     category: 'switch', noFlow: true, after: { logs() { } }, nav: NAV_SW, pages: PG, onAct, onTick, short: n => n.replace(/^gigabitethernet\s*/i, 'Gi').replace(/^gigabitEthernet\s*/, 'Gi'),
     portGroup: i => i.role === 'uplink' ? 'UPLINK' : 'PORTS', portLabel: n => (n.match(/\d+$/) || [n])[0],
@@ -418,21 +501,99 @@
     const vd = Object.assign({}, DEF, o);
     vd.cli = mkCli(o.fam, vd, () => `${MODELS[S.model].name}\n${vd.fw}\n${o.motd}\n`);
     vd.models = models(key, o.nm, o.list); vd.defaultConfig = defaultSwConfig; vd.bootLines = boot(o.label, o.bootRows);
+    Object.entries(vd.models).forEach(([id, m]) => { m.skin = skinOf(key, id); });
+    vd.skin = DEF_SKIN[key];
+    Object.defineProperty(vd, 'nav', { get: () => curSkin(key).nav, enumerable: true, configurable: true });
+    Object.defineProperty(vd, 'titles', { get: () => Object.assign({}, DEF.titles, curSkin(key).t), enumerable: true, configurable: true });
+    vd.brand = m => `<div class="skbrand"><b>${esc(curSkin(key).brand)}</b><span>${esc(m.name)}</span></div>`;
+    vd.pages = Object.fromEntries(Object.entries(PG).map(([k, f]) => [k, () => f().replace(/<h2>[^<]*<\/h2>/, `<h2>${esc(curSkin(key).t[k] || k)}</h2>`)]));
     registerVendor(key, vd);
   }
   const PALETTE = (face, face2, top, acc) => () => ({ face, face2, top, text: '#f4f6f8', sub: '#b5bec7', acc, ear: face2 });
 
+  // ---------- extended Cisco line-up (generated from model codes; specs are approximate) ----------
+  // Rows are [id, name, class, access ports, uplinks, extras]. Chassis are modelled with a capped port count.
+  const CISCO_EXTRA = (() => {
+    const fmtCap = g => g >= 1000 ? (g / 1000).toFixed(g % 1000 ? 1 : 0) + ' Tbps' : Math.round(g) + ' Gbps';
+    const POE = { P: 'PoE+ 30 W/port', FP: 'PoE+ full budget', U: 'UPOE 60 W/port', UX: 'UPOE 60 W/port', UXM: 'UPOE 60 W/port', UN: 'UPOE 60 W/port', UXG: 'UPOE 60 W/port', PXG: 'PoE+ 30 W/port', PB: 'PoE+ 30 W/port', H: 'UPOE+ 90 W/port', HX: 'UPOE+ 90 W/port', MGP: 'PoE+ mGig', LP: 'PoE+ low budget' };
+    const UP = { '4G': [4, 1, 'SFP'], '4X': [4, 10, 'SFP+'], '4Y': [4, 25, 'SFP28'], '2X2G': [4, 6, '2 × SFP+ + 2 × SFP'], '2G': [2, 1, 'SFP'], '2X': [2, 10, 'SFP+'], '2XH': [2, 10, 'SFP+'], '2X2': [2, 10, 'SFP+'] };
+    const out = { cs: [], nx: [], ms: [] };
+    // code like "C9300L-48P-4X": series heading, ports from the number, PoE from the letters, uplinks from the suffix
+    function cat(bucket, prefix, code, series, o = {}) {
+      const m = /^[A-Z]*?(\d+[A-Z]*)-(\d+)([A-Z]*)(?:-(.+?))?(?:-[A-Z])?$/.exec(code); const n = o.n || (m ? +m[2] : 24), letters = o.letters != null ? o.letters : (m ? m[3] : ''), sfx = o.sfx != null ? o.sfx : (m ? (m[4] || '') : '');
+      const mg = /X|M/.test(letters) && !/^S$/.test(letters), fiber = /^S$/.test(letters) || /^Y$/.test(letters), poe = POE[letters] || (letters === 'S' ? '' : '');
+      const acc = fiber ? (letters === 'Y' ? 25 : 1) : mg ? 5 : 1, u = UP[sfx] || [o.up || 4, o.upS || 10, 'uplink'];
+      const up = o.up || u[0], upS = o.upS || u[1], cls = o.cls || (n <= 12 ? 'Desktop' : '1U Rack');
+      const nm = (o.name || 'Catalyst ' + code.replace(/^C(?=\d)/, '')), id = prefix + code.replace(/^C(?=\d)/, '');
+      const accTxt = fiber ? (letters === 'Y' ? 'SFP28' : 'SFP') : mg ? 'mGig' : 'GbE';
+      bucket.push([id, nm, cls, n, up, Object.assign({ series, cap: o.cap || fmtCap(2 * (n * acc + up * upS)), poe: o.poe != null ? o.poe : poe, l3: o.l3 || 'L3', pdesc: o.pdesc || `${n} × ${accTxt}${poe ? ' PoE' : ''} + ${up} × ${u[2] === 'uplink' ? upS + 'G' : u[2]}` }, o.x || {})]);
+    }
+    const S92 = 'Catalyst 9200 · branch & entry access', S93 = 'Catalyst 9300 · stackable access', S93X = 'Catalyst 9300X / 9350 · mGig & Silicon One', S94 = 'Catalyst 9400 · modular access', S95 = 'Catalyst 9500 / 9550 · fixed core', S96 = 'Catalyst 9600 / 9610 · modular core';
+    ['24T', '48T', '24P', '48P', '24PXG', '48PXG', '24PB', '48PB'].forEach(v => cat(out.cs, 'CS-', 'C9200-' + v, S92, { sfx: '4G' }));
+    ['24T-4G', '48T-4G', '24P-4G', '48P-4G', '24T-4X', '48T-4X', '24P-4X', '48P-4X', '24PXG-4X', '48PXG-4X'].forEach(v => cat(out.cs, 'CS-', 'C9200L-' + v, S92));
+    [['12T-2X2G', 12], ['8P-2X2G', 8], ['12P-2X2G', 12], ['8UXG-2X', 8], ['8UXG-2XH', 8]].forEach(([v, n]) => cat(out.cs, 'CS-', 'C9200CX-' + v, S92, { cls: 'Compact fanless', n, l3: 'L3 (lite)' }));
+    ['24T', '48T', '24P', '48P', '24U', '48U', '24UX', '48UXM', '48UN', '24H', '48H', '24UXB', '24S', '48S'].forEach(v => cat(out.cs, 'CS-', 'C9300-' + v, S93, { sfx: '4X' }));
+    ['24T-4G', '48T-4G', '24P-4G', '48P-4G', '24T-4X', '48T-4X', '24P-4X', '48P-4X', '24UXG-4X', '48UXG-4X'].forEach(v => cat(out.cs, 'CS-', 'C9300L-' + v, S93));
+    ['24U-4Y', '48U-4Y', '48UX-4Y'].forEach(v => cat(out.cs, 'CS-', 'C9300LM-' + v, S93, { cls: '1U Rack (shallow)' }));
+    [['12Y', 12], ['24Y', 24]].forEach(([v, n]) => cat(out.cs, 'CS-', 'C9300X-' + v, S93X, { n, letters: 'Y', sfx: '', up: 4, upS: 100 }));
+    ['24HX', '48HX', '48HXN', '48TX'].forEach(v => cat(out.cs, 'CS-', 'C9300X-' + v, S93X, { sfx: '', up: 4, upS: 25, letters: v.slice(2) }));
+    ['24T', '48T', '24P', '48P', '24U', '48U', '24HX', '48HX'].forEach(v => cat(out.cs, 'CS-', 'C9350-' + v, S93X, { sfx: '', up: 4, upS: 25 }));
+    [['C9404R', 4, 7], ['C9407R', 7, 11], ['C9410R', 10, 14]].forEach(([c, sl, ru]) => cat(out.cs, 'CS-', c, S94, { n: 96, up: 0, upS: 10, letters: 'P', cls: ru + 'U Chassis', cap: fmtCap(sl * 480), poe: 'UPOE+ (module dependent)', pdesc: `${sl}-slot chassis · modelled with 96 ports` }));
+    [['C9500-12Q', 12, 40], ['C9500-24Q', 24, 40], ['C9500-40X', 40, 10], ['C9500-16X', 16, 10], ['C9500-24Y4C', 24, 25, 4, 100], ['C9500-48Y4C', 48, 25, 4, 100], ['C9500-32C', 32, 100], ['C9500-32QC', 32, 100], ['C9500X-28C8D', 28, 100, 8, 400], ['C9500X-60L4D', 60, 25, 4, 400], ['C9550-24Y4C', 24, 25, 4, 100], ['C9550-48Y4C', 48, 25, 4, 100], ['C9550-32C', 32, 100]].forEach(([c, n, sp, up = 0, us = 0]) => cat(out.cs, 'CS-', c, c.startsWith('C9550') ? S95 : S95, { n, up, upS: us, letters: '', sfx: '', cls: '1U Rack', cap: fmtCap(2 * (n * sp + up * us)), poe: '', pdesc: `${n} × ${sp}G${up ? ` + ${up} × ${us}G` : ''}` }));
+    [['C9606R', 6, 18], ['C9610R', 10, 21]].forEach(([c, sl, ru]) => cat(out.cs, 'CS-', c, S96, { n: 96, up: 0, letters: '', sfx: '', cls: ru + 'U Chassis', cap: fmtCap(sl * 2000), poe: '', pdesc: `${sl}-slot core chassis · modelled with 96 ports` }));
+    const S12 = 'Catalyst 1200 · small business L2', S13 = 'Catalyst 1300 · small business L3';
+    ['8T-D', '8P-E-2G', '8FP-E-2G', '16T-2G', '16P-2G', '24T-4G', '24P-4G', '24FP-4G', '24T-4X', '24P-4X', '24FP-4X', '48T-4G', '48P-4G', '48T-4X', '48P-4X'].forEach(v => { const n = parseInt(v, 10), sf = (/(\dX|\dG)$/.exec(v) || [])[1] || '2G'; cat(out.cs, 'CS-', 'C1200-' + v, S12, { n, sfx: sf, letters: /FP/.test(v) ? 'FP' : /P/.test(v) ? 'P' : '', l3: 'L2', cls: n <= 8 ? 'Desktop' : '1U Rack' }); });
+    ['8T-E-2G', '8P-E-2G', '8FP-2G', '8MGP-2X', '16T-2G', '16P-2G', '16FP-2G', '16XTS', '24T-4G', '24P-4G', '24FP-4G', '24T-4X', '24P-4X', '24FP-4X', '24MGP-4X', '24XTS', '24XS', '48T-4G', '48P-4G', '48FP-4G', '48T-4X', '48P-4X', '48FP-4X', '48MGP-4X', '48XT'].forEach(v => { const n = parseInt(v, 10), sf = (/-(\dX|\dG)$/.exec(v) || [])[1] || (/XTS|XS|XT/.test(v) ? '' : '2G'), lt = /MGP/.test(v) ? 'MGP' : /XTS|XS|XT/.test(v) ? 'X' : /FP/.test(v) ? 'FP' : /P/.test(v) ? 'P' : ''; cat(out.cs, 'CS-', 'C1300-' + v, S13, { n, sfx: sf, letters: lt, up: sf ? undefined : 4, upS: sf ? undefined : 10, cls: n <= 8 ? 'Desktop' : '1U Rack' }); });
+    const SI = 'Industrial Ethernet · rugged / OT';
+    [['IE-3100-4T2S-E', 4, 2], ['IE-3100-8T2C-E', 8, 2], ['IE-3100-8P2C-E', 8, 2, 'P'], ['IE-3100-18T2C-E', 18, 2], ['IE-3200-8T2S-E', 8, 2], ['IE-3200-8P2S-E', 8, 2, 'P'], ['IE-3300-8T2S-E', 8, 2], ['IE-3300-8P2S-E', 8, 2, 'P'], ['IE-3300-8U2X-E', 8, 2, 'U'], ['IE-3400-8T2S-E', 8, 2], ['IE-3400-8P2S-E', 8, 2, 'P'], ['IE-3400H-8FT-E', 8, 0], ['IE-9310-26S2C-A', 24, 2], ['IE-9310-26S2C-E', 24, 2], ['IE-9320-26S2C-A', 24, 2], ['IE-9320-26S2C-E', 24, 2], ['IE-9320-22P4S2X-A', 22, 6, 'P']].forEach(([c, n, up, l = '']) => cat(out.cs, 'CS-', c, SI, { name: 'Catalyst ' + c, n, up, upS: 1, letters: l, sfx: '', cls: /IE-93/.test(c) ? '1U Rack (rugged)' : 'Rugged (DIN-rail)', l3: /IE-3[34]/.test(c) ? 'L3' : 'L2/L3', cap: fmtCap(2 * (n + up * (/2X/.test(c) ? 4 : 1))) }));
+    const SL = 'Legacy / end-of-sale';
+    [['2960-X-48', 48, 4, '1U Rack'], ['2960-XR-24', 24, 4, '1U Rack'], ['2960-L-24', 24, 4, '1U Rack'], ['2960-CX-8', 8, 2, 'Compact fanless'], ['3650-48', 48, 4, '1U Rack'], ['3850-48', 48, 4, '1U Rack'], ['4500-E', 96, 0, '7U Chassis'], ['4500-X-32', 32, 0, '1U Rack'], ['6500-E', 96, 0, '9U Chassis'], ['6800', 96, 0, '9U Chassis']].forEach(([c, n, up, cls]) => cat(out.cs, 'CS-', 'C' + c, SL, { name: 'Catalyst ' + c.replace(/-(48|24|8|32)$/, m => /^(2960|3650|3850|4500-X)/.test(c) ? '-' + m.slice(1) : ''), n, up, upS: 10, letters: '', sfx: '', cls, l3: /^(2960-L|2960-X)/.test(c) ? 'L2/L3-lite' : 'L3', pdesc: /Chassis/.test(cls) ? `modular chassis · modelled with ${n} ports` : undefined }));
+    // ---- Nexus + MDS (separate vendor) ----
+    const SN9 = 'Nexus 9300 · fixed leaf & spine', SN95 = 'Nexus 9500 / 9800 · modular spine', SN3 = 'Nexus 3000 / 3550 · ultra-low latency', SM = 'MDS 9000 · Fibre Channel SAN';
+    const nx = (id, name, series, n, sp, up = 0, us = 0, cls = '1U Rack', ex = {}) => out.nx.push([id, name, cls, n, up, Object.assign({ series, cap: fmtCap(2 * (n * sp + up * us)), l3: 'L3', pdesc: `${n} × ${sp}G${up ? ` + ${up} × ${us}G` : ''}` }, ex)]);
+    [['N9K-C93180YC-FX3', 48, 25, 6, 100], ['N9K-C93180YC-FX3S', 48, 25, 6, 100], ['N9K-C93108TC-FX3P', 48, 10, 6, 100], ['N9K-C93108TC-FX3', 48, 10, 6, 100], ['N9K-C9348GC-FX3', 48, 1, 4, 25], ['N9K-C9348GC-FX3PH', 48, 1, 4, 25], ['N9K-C93240YC-FX2', 48, 25, 12, 100], ['N9K-C9336C-FX2', 36, 100], ['N9K-C9336C-FX2-E', 36, 100], ['N9K-C9364C-GX', 64, 100], ['N9K-C9316D-GX', 16, 400], ['N9K-C93600CD-GX', 28, 100, 8, 400], ['N9K-C9332D-GX2B', 32, 400], ['N9K-C9364D-GX2A', 64, 400], ['N9K-C9348D-GX2A', 48, 400], ['N9K-C9332E-H1', 32, 800], ['N9K-C9364E-H1', 64, 800], ['N9324C-SE1U', 24, 100], ['N9348Y2C6D-SE1U', 48, 25, 8, 100]].forEach(([c, n, sp, up, us]) => nx(c, 'Nexus ' + c.replace(/^N9K-C?/, '').replace(/^N/, ''), SN9, n, sp, up, us, '1U Rack', /SE1U/.test(c) ? { pdesc: `${n} × ${sp}G + integrated Hypershield DPU` } : {}));
+    [['N9K-C9504', 4, 7], ['N9K-C9508', 8, 13], ['N9K-C9516', 16, 21], ['N9K-C9804', 4, 16], ['N9K-C9808', 8, 16]].forEach(([c, sl, ru]) => nx(c, 'Nexus ' + c.replace('N9K-C', ''), SN95, 64, 100, 0, 0, ru + 'U Chassis', { cap: fmtCap(sl * 3600), pdesc: `${sl}-slot chassis · modelled with 64 ports` }));
+    [['N3K-C3548P-XL', 48, 10], ['N3K-C34180YC', 48, 25, 6, 100], ['N3K-C3432D-S', 32, 100], ['N3K-C3408-S', 8, 400], ['N3550-F', 24, 10]].forEach(([c, n, sp, up, us]) => nx(c, 'Nexus ' + c.replace(/^N3K-C/, '').replace(/^N/, ''), SN3, n, sp, up, us, '1U Rack', c === 'N3550-F' ? { l3: 'L1/L2 FPGA' } : {}));
+    [['MDS 9132T', 32, 32], ['MDS 9148T', 48, 32], ['MDS 9124V', 24, 64], ['MDS 9148V', 48, 64], ['MDS 9396V', 96, 64]].forEach(([c, n, sp]) => nx('MDS-' + c.slice(4), c, SM, n, sp, 0, 0, '1U Rack', { l3: 'FC', pdesc: `${n} × ${sp}G Fibre Channel`, cap: fmtCap(n * sp * 2) }));
+    [['MDS 9706', 6, 9], ['MDS 9710', 10, 14], ['MDS 9718', 18, 26]].forEach(([c, sl, ru]) => nx('MDS-' + c.slice(4), c, SM, 96, 32, 0, 0, ru + 'U Chassis', { l3: 'FC', pdesc: `director · ${sl} slots · modelled with 96 ports`, cap: fmtCap(sl * 1500) }));
+    // ---- Meraki (separate vendor) ----
+    const SM1 = 'Meraki MS130 · access', SM15 = 'Meraki MS150 · next-gen access', SM39 = 'Meraki MS390 · enterprise', SMC = 'Catalyst 9000-M · cloud-managed', SMA = 'Meraki MS400 · aggregation & core';
+    const mr = (code, series, n, up, accS, upS, letters, cls, x = {}) => out.ms.push(['MS-' + code, code.startsWith('C') ? 'Catalyst ' + code.replace(/^C/, '') : 'Meraki ' + code, cls || (n <= 12 ? 'Desktop' : '1U Rack'), n, up, Object.assign({ series, cap: fmtCap(2 * (n * accS + up * upS)), poe: POE[letters] || '', l3: 'L3', pdesc: `${n} × ${accS > 1 ? 'mGig' : 'GbE'}${POE[letters] ? ' PoE' : ''} + ${up} × ${upS}G` }, x)]);
+    [['MS130-8', 8, 1, ''], ['MS130-8P', 8, 1, 'P'], ['MS130-8X', 8, 5, 'P'], ['MS130-12X', 12, 5, 'P'], ['MS130-24', 24, 1, ''], ['MS130-24P', 24, 1, 'P'], ['MS130-24X', 24, 5, 'P'], ['MS130-48', 48, 1, ''], ['MS130-48P', 48, 1, 'P'], ['MS130-48X', 48, 5, 'P'], ['MS130R-8P', 8, 1, 'P']].forEach(([c, n, a, l]) => mr(c, SM1, n, c.includes('12X') ? 2 : n > 12 ? 4 : 2, a, c.includes('X') ? 10 : 1, l, c.includes('R-') ? 'Rugged (compact)' : undefined, { l3: 'L2/L3-lite' }));
+    [['MS150-24T', 24, 1, ''], ['MS150-24P', 24, 1, 'P'], ['MS150-24X', 24, 5, 'U'], ['MS150-48T', 48, 1, ''], ['MS150-48P', 48, 1, 'P'], ['MS150-48X', 48, 5, 'U'], ['MS150-48LP', 48, 1, 'LP'], ['MS150-48FP', 48, 1, 'FP']].forEach(([c, n, a, l]) => mr(c, SM15, n, 4, a, 10, l, '1U Rack (shallow)'));
+    ['24', '24P', '24U', '24UX', '48', '48P', '48U', '48UX', '48UX2'].forEach(v => mr('MS390-' + v, SM39, parseInt(v, 10), 4, /X/.test(v) ? 5 : 1, 10, v.replace(/^\d+/, '').replace(/2$/, '') || ''));
+    ['C9200L-24P-4G-M', 'C9200L-48P-4G-M', 'C9200L-24P-4X-M', 'C9200L-48P-4X-M', 'C9300-24T-M', 'C9300-48T-M', 'C9300-24P-M', 'C9300-48P-M', 'C9300-24U-M', 'C9300-48U-M', 'C9300-24UX-M', 'C9300-48UXM-M', 'C9300-48UN-M', 'C9300X-24Y-M', 'C9300X-48HX-M', 'C9300X-48TX-M'].forEach(c => { const m = /^C(\d+X?L?)-(\d+)([A-Z]*)(?:-(4[GX]))?-M$/.exec(c), n = +m[2], l = m[3], mgx = /X|M|N/.test(l), fib = l === 'Y'; mr(c, SMC, n, 4, fib ? 25 : mgx ? 5 : 1, m[4] === '4G' ? 1 : m[4] === '4X' ? 10 : 25, fib ? '' : l.replace('M', '').replace('N', ''), '1U Rack', { name: 'Catalyst ' + c.replace(/^C/, '') }); });
+    [['MS410-16', 16, 1], ['MS410-32', 32, 1], ['MS425-16', 16, 10], ['MS425-32', 32, 10], ['MS450-12', 12, 40]].forEach(([c, n, sp]) => mr(c, SMA, n, 0, sp, 0, '', '1U Rack', { pdesc: `${n} × ${sp}G ${sp === 1 ? 'SFP' : sp === 10 ? 'SFP+' : 'QSFP+'}` }));
+    return out;
+  })();
+  // keep only models whose id or display name is not already defined
+  const fresh = (rows, have) => { const seen = new Set(have.flatMap(r => [r[0], r[1]])); return rows.filter(r => { if (seen.has(r[0]) || seen.has(r[1])) return false; seen.add(r[0]); seen.add(r[1]); return true; }); };
+  const CISCO_BASE = [
+      ['CS-1000-24T', 'Catalyst 1000-24T-4G-L', 'Desktop', 24, 4, { series: 'Catalyst 1000 · entry', cap: '56 Gbps', pdesc: '24 × GbE + 4 SFP' }],
+      ['CS-1000-24P', 'Catalyst 1000-24P-4G-L', '1U Rack', 24, 4, { series: 'Catalyst 1000 · entry', cap: '56 Gbps', poe: 'PoE+ 195 W', pdesc: '24 × GbE PoE+ + 4 SFP' }],
+      ['CS-9200L-24T', 'Catalyst 9200L-24T-4G', '1U Rack', 24, 4, { series: 'Catalyst 9200 · branch & entry access', cap: '128 Gbps', l3: 'L3 (lite)', pdesc: '24 × GbE + 4 SFP' }],
+      ['CS-9300-48P', 'Catalyst 9300-48P', '1U Rack', 48, 4, { cap: '480 Gbps', poe: 'PoE+ 437 W', l3: 'L3', pdesc: '48 × GbE PoE+ + 4 uplinks', series: 'Catalyst 9300 · stackable access' }],
+  ];
   reg('cisco-sw', {
     label: 'Cisco', fam: 'ios', nm: 'cisco', flavor: 'cisco', fw: 'Cisco IOS Software [Cupertino], Catalyst L3 Switch Software, Version 17.9.4 (emulated)', rom: 'n/a', defHost: 'Switch', defVlan: 'default', stpMode: 'rapid-pvst', macFmt: 'dot', pass: 'cisco', defaultLogin: 'admin / cisco',
     serial: () => 'FOC' + rnd(2200, 2499) + 'X' + rnd(1000, 9999), motd: 'User Access Verification — type "enable", then "configure terminal". "?" lists commands.',
     palette: PALETTE('#46525d', '#667380', '#87949f', '#049fd9'),
     bootRows: ['Initializing flash ................. OK', 'Loading IOS image ................. OK', 'POST: CPU, memory, ports ......... PASS'],
-    list: [
-      ['CS-1000-24T', 'Catalyst 1000-24T-4G-L', 'Desktop', 24, 4, { cap: '56 Gbps', pdesc: '24 × GbE + 4 SFP' }],
-      ['CS-1000-24P', 'Catalyst 1000-24P-4G-L', '1U Rack', 24, 4, { cap: '56 Gbps', poe: 'PoE+ 195 W', pdesc: '24 × GbE PoE+ + 4 SFP' }],
-      ['CS-9200L-24T', 'Catalyst 9200L-24T-4G', '1U Rack', 24, 4, { cap: '128 Gbps', l3: 'L3 (lite)', pdesc: '24 × GbE + 4 SFP' }],
-      ['CS-9300-48P', 'Catalyst 9300-48P', '1U Rack', 48, 4, { cap: '480 Gbps', poe: 'PoE+ 437 W', l3: 'L3', pdesc: '48 × GbE PoE+ + 4 uplinks' }],
-    ],
+    list: CISCO_BASE.concat(fresh(CISCO_EXTRA.cs, CISCO_BASE).map(r => (r[5].series ? r : r))),
+  });
+  reg('cisco-nx', {
+    label: 'Cisco Nexus / MDS', fam: 'ios', nm: 'cisco', flavor: 'cisco', fw: 'Cisco Nexus Operating System (NX-OS) Software 10.3(4a) (emulated; IOS-style CLI)', rom: 'n/a', defHost: 'Nexus', defVlan: 'default', stpMode: 'rapid-pvst', macFmt: 'dot', pass: 'cisco', defaultLogin: 'admin / cisco',
+    serial: () => 'FDO' + rnd(2200, 2499) + 'N' + rnd(1000, 9999), motd: 'Nexus emulation — IOS-style CLI: "enable", then "configure terminal".',
+    palette: PALETTE('#2a3a4a', '#41566b', '#5a7088', '#049fd9'),
+    bootRows: ['Initializing system ............... OK', 'Loading NX-OS image .............. OK', 'POST: ASIC, memory, ports ........ PASS'],
+    list: fresh(CISCO_EXTRA.nx, []),
+  });
+  reg('meraki-sw', {
+    label: 'Cisco Meraki', fam: 'ios', nm: 'cisco', flavor: 'cisco', fw: 'Meraki MS 17.2 (cloud-managed; emulated with a local IOS-style CLI)', rom: 'n/a', defHost: 'Meraki-MS', defVlan: 'default', stpMode: 'rapid-pvst', macFmt: 'dot', pass: 'meraki', defaultLogin: 'admin / meraki',
+    serial: () => 'Q2' + String.fromCharCode(65 + rnd(0, 25)) + String.fromCharCode(65 + rnd(0, 25)) + '-' + rnd(1000, 9999) + '-' + rnd(1000, 9999), motd: 'Meraki switches are normally managed from the Dashboard; this emulation exposes a local CLI.',
+    palette: PALETTE('#3a4a3a', '#55705a', '#76957a', '#67b346'),
+    bootRows: ['Initializing system ............... OK', 'Contacting Dashboard ............. OK', 'Self test ........................ PASS'],
+    list: fresh(CISCO_EXTRA.ms, []),
   });
   reg('aruba-sw', {
     label: 'Aruba (HPE Networking)', fam: 'pc', nm: 'num', fw: 'WC.16.11.0012 (AOS-S, emulated)', rom: 'WC.17.02.0003', defHost: 'Aruba-Switch', defVlan: 'DEFAULT_VLAN', stpMode: 'mstp', macFmt: 'hp', pass: 'aruba', defaultLogin: 'admin / aruba',
@@ -458,17 +619,44 @@
       ['HP-2920-48G', 'HP 2920-48G-PoE+', '1U Rack', 48, 4, { cap: '176 Gbps', poe: 'PoE+ 740 W', l3: 'L3 (static)', pdesc: '48 × GbE PoE+ + 4 SFP' }],
     ],
   });
+  // ---------- extended D-Link line-up (generated; specs are approximate) ----------
+  const DLINK_BASE = [
+      ['DL-1210-10', 'DGS-1210-10', 'Desktop', 8, 2, { series: 'DGS-1210 · Smart Managed Plus', cap: '20 Gbps', pdesc: '8 × GbE + 2 SFP' }],
+      ['DL-1210-28', 'DGS-1210-28', '1U Rack', 24, 4, { series: 'DGS-1210 · Smart Managed Plus', cap: '56 Gbps', pdesc: '24 × GbE + 4 SFP' }],
+      ['DL-1210-52', 'DGS-1210-52', '1U Rack', 48, 4, { series: 'DGS-1210 · Smart Managed Plus', cap: '104 Gbps', pdesc: '48 × GbE + 4 SFP' }],
+      ['DL-1510-28X', 'DGS-1510-28X', '1U Rack', 24, 4, { series: 'DGS-1510 · Stackable L2+', cap: '128 Gbps', l3: 'L3 (lite)', pdesc: '24 × GbE + 4 SFP+' }],
+  ];
+  const DLINK_EXTRA = (() => {
+    const cap = g => g >= 1000 ? (g / 1000).toFixed(1).replace(/\.0$/, '') + ' Tbps' : Math.round(g) + ' Gbps';
+    // [model, access ports, uplinks, uplink Gbps, PoE letter, layer, access Gbps]
+    const T = {
+      'DGS-1100 · Smart Managed': [['DGS-1100-05PDV2', 5, 0, 0, 'P'], ['DGS-1100-08V2', 8, 0, 0, ''], ['DGS-1100-08PV2', 8, 0, 0, 'P'], ['DGS-1100-10MPV2', 8, 2, 1, 'P'], ['DGS-1100-16V2', 16, 0, 0, ''], ['DGS-1100-24V2', 24, 0, 0, ''], ['DGS-1100-24PV2', 24, 0, 0, 'P'], ['DGS-1100-26MPV2', 24, 2, 1, 'P']],
+      'DGS-1210 · Smart Managed Plus': [['DGS-1210-10P', 8, 2, 1, 'P'], ['DGS-1210-10MP', 8, 2, 1, 'P'], ['DGS-1210-16', 16, 0, 0, ''], ['DGS-1210-20', 16, 4, 1, ''], ['DGS-1210-24', 24, 0, 0, ''], ['DGS-1210-24P', 24, 0, 0, 'P'], ['DGS-1210-28P', 24, 4, 1, 'P'], ['DGS-1210-28MP', 24, 4, 1, 'P'], ['DGS-1210-28X', 24, 4, 10, ''], ['DGS-1210-28XMP', 24, 4, 10, 'P'], ['DGS-1210-48', 48, 4, 1, ''], ['DGS-1210-52MP', 48, 4, 1, 'P']],
+      'DGS-1250 · Smart Managed (10G uplinks)': [['DGS-1250-28X', 24, 4, 10, ''], ['DGS-1250-28XMP', 24, 4, 10, 'P'], ['DGS-1250-52X', 48, 4, 10, ''], ['DGS-1250-52XMP', 48, 4, 10, 'P']],
+      'DGS-1510 · Stackable L2+': [['DGS-1510-20', 16, 4, 1, '', 'L2+'], ['DGS-1510-28', 24, 4, 1, '', 'L2+'], ['DGS-1510-28P', 24, 4, 1, 'P', 'L2+'], ['DGS-1510-28XMP', 24, 4, 10, 'P', 'L2+'], ['DGS-1510-52', 48, 4, 1, '', 'L2+'], ['DGS-1510-52X', 48, 4, 10, '', 'L2+'], ['DGS-1510-52XMP', 48, 4, 10, 'P', 'L2+']],
+      'DGS-1520 · Stackable L3 (10G)': [['DGS-1520-28', 24, 4, 10, '', 'L3'], ['DGS-1520-28MP', 24, 4, 10, 'P', 'L3'], ['DGS-1520-52', 48, 4, 10, '', 'L3'], ['DGS-1520-52MP', 48, 4, 10, 'P', 'L3']],
+      'DGS-1530 · Stackable L2+': [['DGS-1530-28', 24, 4, 10, '', 'L2+'], ['DGS-1530-28P', 24, 4, 10, 'P', 'L2+'], ['DGS-1530-28S', 24, 4, 10, '', 'L2+'], ['DGS-1530-52', 48, 4, 10, '', 'L2+'], ['DGS-1530-52P', 48, 4, 10, 'P', 'L2+']],
+      'DGS-3000 · Managed L2': [['DGS-3000-20L', 16, 4, 1, ''], ['DGS-3000-28L', 24, 4, 1, ''], ['DGS-3000-28X', 24, 4, 10, ''], ['DGS-3000-28XS', 24, 4, 10, ''], ['DGS-3000-28LP', 24, 4, 1, 'P'], ['DGS-3000-28XMP', 24, 4, 10, 'P'], ['DGS-3000-52L', 48, 4, 1, ''], ['DGS-3000-52X', 48, 4, 10, '']],
+      'DGS-3130 · Stackable L3': [['DGS-3130-30TS', 24, 6, 10, '', 'L3'], ['DGS-3130-30S', 24, 6, 10, '', 'L3'], ['DGS-3130-54TS', 48, 6, 10, '', 'L3'], ['DGS-3130-54S', 48, 6, 10, '', 'L3'], ['DGS-3130-54PS', 48, 6, 10, 'P', 'L3']],
+      'DGS-3630 · L3 Core / Aggregation': [['DGS-3630-28TC', 20, 8, 10, '', 'L3'], ['DGS-3630-28SC', 20, 8, 10, '', 'L3'], ['DGS-3630-28PC', 20, 8, 10, 'P', 'L3'], ['DGS-3630-52TC', 48, 4, 10, '', 'L3'], ['DGS-3630-52PC', 48, 4, 10, 'P', 'L3']],
+      'DXS · 10G / 40G': [['DXS-1210-10TS', 8, 2, 10, '', 'L2+'], ['DXS-1210-12TC', 10, 2, 10, '', 'L2+'], ['DXS-1210-12SC', 10, 2, 10, '', 'L2+'], ['DXS-1210-16TC', 12, 4, 10, '', 'L2+'], ['DXS-1210-28T', 24, 4, 10, '', 'L2+'], ['DXS-1210-28S', 24, 4, 10, '', 'L2+'], ['DXS-3410-32XY', 32, 2, 100, '', 'L3'], ['DXS-3410-32SY', 32, 2, 100, '', 'L3'], ['DXS-3610-54T', 48, 6, 100, '', 'L3'], ['DXS-3610-54S', 48, 6, 100, '', 'L3']],
+      'DES · Fast Ethernet': [['DES-1210-08P', 8, 0, 0, 'P', 'L2', .1], ['DES-1210-26', 24, 2, 1, '', 'L2', .1], ['DES-1210-28', 24, 4, 1, '', 'L2', .1], ['DES-1210-28P', 24, 4, 1, 'P', 'L2', .1], ['DES-1210-52', 48, 4, 1, '', 'L2', .1]],
+      'DIS · Industrial': [['DIS-200G-12S', 10, 2, 1, '', 'L2'], ['DIS-200G-12PS', 10, 2, 1, 'P', 'L2'], ['DIS-200G-12SW', 10, 2, 1, '', 'L2'], ['DIS-300G-12SW', 10, 2, 1, '', 'L2+'], ['DIS-300G-12PSW', 10, 2, 1, 'P', 'L2+']],
+      'DBS · Nuclias cloud-managed': [['DBS-2000-10MP', 8, 2, 1, 'P'], ['DBS-2000-28', 24, 4, 1, ''], ['DBS-2000-28P', 24, 4, 1, 'P'], ['DBS-2000-52', 48, 4, 1, ''], ['DBS-2000-52MP', 48, 4, 1, 'P']],
+    };
+    const out = [];
+    Object.entries(T).forEach(([series, rows]) => rows.forEach(([m, n, up, us, pl, l3, acc0]) => {
+      const acc = acc0 || (/^DXS/.test(m) ? 10 : 1), aTxt = acc < 1 ? 'FE' : acc >= 10 ? '10G' : 'GbE', uTxt = us >= 100 ? 'QSFP28/SFP28' : us >= 10 ? 'SFP+' : 'SFP';
+      out.push(['DL-' + m, m, /^DIS/.test(m) ? 'Rugged (DIN-rail)' : n <= 10 ? 'Desktop' : '1U Rack', n, up, { series, cap: cap(2 * (n * acc + up * us)), poe: pl ? 'PoE' + (/MP|P/.test(m) ? '+' : '') : '', l3: l3 || 'L2', pdesc: `${n} × ${aTxt}${pl ? ' PoE' : ''}${up ? ` + ${up} × ${uTxt}` : ''}` }]);
+    }));
+    return out;
+  })();
   reg('dlink-sw', {
     label: 'D-Link', fam: 'dl', nm: 'num', fw: '6.20.B012 (D-Link DGS firmware, emulated)', rom: '1.00.B002', defHost: 'D-Link', defVlan: 'default', stpMode: 'rstp', macFmt: 'dash', pass: 'admin', defaultLogin: 'admin / admin',
     serial: () => 'R' + rnd(1, 9) + 'N' + rnd(1000000, 9999999), motd: 'D-Link CLI — type "?" for the command list. "save" writes the configuration.',
     palette: PALETTE('#3a4047', '#545b63', '#6c747d', '#00a1e4'),
     bootRows: ['Power-on self test ................ PASS', 'Loading firmware ................. OK', 'Initializing ports ............... OK'],
-    list: [
-      ['DL-1210-10', 'DGS-1210-10', 'Desktop', 8, 2, { cap: '20 Gbps', pdesc: '8 × GbE + 2 SFP' }],
-      ['DL-1210-28', 'DGS-1210-28', '1U Rack', 24, 4, { cap: '56 Gbps', pdesc: '24 × GbE + 4 SFP' }],
-      ['DL-1210-52', 'DGS-1210-52', '1U Rack', 48, 4, { cap: '104 Gbps', pdesc: '48 × GbE + 4 SFP' }],
-      ['DL-1510-28X', 'DGS-1510-28X', '1U Rack', 24, 4, { cap: '128 Gbps', l3: 'L3 (lite)', pdesc: '24 × GbE + 4 SFP+' }],
-    ],
+    list: DLINK_BASE.concat(fresh(DLINK_EXTRA, DLINK_BASE)),
   });
   reg('tplink-sw', {
     label: 'TP-Link JetStream', fam: 'ios', nm: 'tplink', flavor: 'tplink', fw: 'TP-Link JetStream 1.0.0 Build 20230912 Rel.45012 (emulated)', rom: 'n/a', defHost: 'TL-Switch', defVlan: 'System-VLAN', stpMode: 'rstp', macFmt: 'dash', pass: 'admin', defaultLogin: 'admin / admin',

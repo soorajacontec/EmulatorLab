@@ -17,13 +17,15 @@
   const G = (key, label, icon, role, ports = 1) => ({ key, label, icon, role, ports });
   const GEN = {
     'Home end devices': [G('pc', 'Desktop PC', '🖥', 'host'), G('laptop', 'Laptop', '💻', 'host'), G('phone', 'Smartphone', '📱', 'host'), G('tablet', 'Tablet', '📲', 'host'), G('tv', 'Smart TV', '📺', 'host'), G('console', 'Game console', '🎮', 'host'), G('speaker', 'Smart speaker', '🔊', 'host'), G('camera', 'IP camera', '📷', 'host'), G('printer', 'Printer', '🖨', 'host'), G('iot', 'Smart-home device', '💡', 'host')],
-    'Enterprise end devices': [G('wks', 'Workstation', '🖥', 'host'), G('server', 'Server', '🗄', 'host'), G('nas', 'NAS / storage', '💾', 'host'), G('ipphone', 'IP phone', '☎', 'host'), G('mfp', 'Network printer / MFP', '🖨', 'host'), G('pos', 'POS terminal', '🧾', 'host')],
+    'Enterprise end devices': [G('wks', 'Workstation', '🖥', 'host'), G('server', 'Server', '🗄', 'host'), G('nas', 'NAS / storage', '💾', 'host'), G('ipphone', 'IP phone', '☎', 'host'), G('mfp', 'Network printer / MFP', '🖨', 'host'), G('pos', 'POS terminal', '🧾', 'host'), G('thin', 'Thin client', '🖳', 'host'), G('kiosk', 'Kiosk / ATM', '🏧', 'host'), G('projector', 'Network projector', '📽', 'host'), G('scanner', 'Barcode scanner', '🔖', 'host')],
+    'IoT & building end devices': [G('sensor', 'IoT sensor', '📡', 'host'), G('thermo', 'Smart thermostat', '🌡', 'host'), G('doorbell', 'Video doorbell', '🔔', 'host'), G('plug', 'Smart plug / bulb', '🔌', 'host'), G('acsd', 'Door access reader', '🔐', 'host'), G('biod', 'Biometric terminal', '🖐', 'host'), G('bmsc', 'BMS controller', '🏢', 'host'), G('ups', 'Network UPS', '🔋', 'host'), G('pdu', 'Smart PDU', '⚡', 'host')],
+    'Servers': [G('webserver', 'Web server', '🌐', 'host'), G('appserver', 'Application server', '⚙', 'host'), G('dbserver', 'Database server', '🗃', 'host'), G('dnsserver', 'DNS server', '📖', 'host'), G('dhcpserver', 'DHCP server', '🏷', 'host'), G('mailserver', 'Mail server', '✉', 'host'), G('fileserver', 'File server', '📁', 'host'), G('adserver', 'Domain controller (AD)', '🪪', 'host'), G('radiusserver', 'RADIUS / NAC server', '🔑', 'host'), G('proxyserver', 'Proxy server', '🧿', 'host'), G('vpnserver', 'VPN server', '🔒', 'host'), G('syslogserver', 'Syslog / SIEM server', '📊', 'host'), G('ntpserver', 'NTP server', '🕒', 'host'), G('ftpserver', 'FTP / SFTP server', '📤', 'host'), G('backupserver', 'Backup server', '💽', 'host'), G('pbx', 'VoIP PBX server', '☎', 'host'), G('nvr', 'NVR / VMS server', '📼', 'host'), G('monserver', 'Monitoring server', '📈', 'host'), G('hypervisor', 'Hypervisor host', '🧱', 'host'), G('printserver', 'Print server', '🖨', 'host')],
     'Home network devices': [G('hrouter', 'Home router', '🧭', 'l3', 5), G('hswitch', 'Unmanaged switch', '🔀', 'l2', 8), G('hap', 'Wi-Fi access point', '📡', 'l2', 32), G('hmodem', 'Modem / ONT', '📠', 'l2', 2), G('hrep', 'Wi-Fi repeater', '🔁', 'l2', 16), G('hhub', 'Hub', '🔌', 'l2', 8)],
     'Enterprise network devices': [G('efw', 'Firewall', '🛡', 'l3', 8), G('erouter', 'Router', '🧭', 'l3', 8), G('ecore', 'Core switch (L3)', '🔀', 'l3', 48), G('easw', 'Access switch', '🔀', 'l2', 48), G('ewlc', 'Wireless controller', '📶', 'l2', 16), G('eap', 'Access point', '📡', 'l2', 32), G('elb', 'Load balancer', '⚖', 'l3', 8), G('eids', 'IDS / IPS (inline)', '🕵', 'l2', 4), G('etap', 'Network TAP', '🔍', 'l2', 4), G('ebr', 'Bridge', '🌉', 'l2', 2), G('egw', 'Gateway', '🚪', 'l3', 8)],
     'Internet': [G('cloud', 'Internet', '☁', 'cloud', 8)],
   };
   const GEN_FLAT = Object.values(GEN).flat();
-  const CAT_ROLE = { firewall: 'l3', router: 'l3', gateway: 'l3', loadbalancer: 'l3' };   // everything else forwards at Layer 2
+  const CAT_ROLE = { firewall: 'l3', router: 'l3', gateway: 'l3', loadbalancer: 'l3', camera: 'host', nvr: 'host', bio: 'host', acs: 'host', bms: 'host' };   // everything else forwards at Layer 2
   const catOfModel = id => (VENDORS[MODELS[id].v].category || 'firewall');
   const catIcon = k => (CATEGORIES.find(c => c.key === k) || {}).icon || '🔷';
 
@@ -116,10 +118,65 @@
   }
 
   // ---------- templates ----------
+  // ---------- extra sample networks ----------
+  const ST = (ip, gw) => ({ dhcp: false, ip, mask: '255.255.255.0', gw });
+  const LAN = (ip, dhcp) => ({ ip, mask: '255.255.255.0', dhcp: !!dhcp }), WAN = ip => ({ ip, mask: '255.255.255.252' });
+  const row = (N, g, key, names, y, x0, dx, extra) => names.map((nm, i) => N(g(key), x0 + i * dx, y, nm, extra && extra(i)));
+  const SAMPLES = {
+    soho(net, N, L, g) {
+      const cloud = N(g('cloud'), 400, 40), fw = N(g('efw'), 400, 170, 'Office firewall', { gw: '203.0.113.1' }), sw = N(g('easw'), 400, 300, 'Office switch'), ap = N(g('eap'), 800, 300, 'Wi-Fi AP');
+      L(cloud, fw, {}, WAN('203.0.113.2')); L(fw, sw, LAN('192.168.10.1', true), {}); L(sw, ap);
+      row(N, g, 'wks', ['Desk 1', 'Desk 2', 'Desk 3'], 460, 150, 150).forEach(n => L(sw, n));
+      L(sw, N(g('mfp'), 600, 460, 'Printer')); L(sw, N(g('nas'), 750, 460, 'File NAS'));
+      L(ap, N(g('laptop'), 800, 460, 'Laptop')); L(ap, N(g('phone'), 950, 460, 'Phone'));
+    },
+    branch(net, N, L, g) {
+      const cloud = N(g('cloud'), 560, 40);
+      const hq = N(g('efw'), 250, 170, 'HQ firewall', { gw: '203.0.113.1' }), hs = N(g('easw'), 250, 300, 'HQ switch');
+      const br = N(g('efw'), 880, 170, 'Branch firewall', { gw: '198.51.100.1' }), bs = N(g('easw'), 880, 300, 'Branch switch');
+      L(cloud, hq, {}, WAN('203.0.113.2')); L(cloud, br, {}, WAN('198.51.100.2')); L(hq, hs, LAN('10.10.0.1', true), {}); L(br, bs, LAN('10.20.0.1', true), {});
+      L(hs, N(g('server'), 90, 460, 'HQ app server', ST('10.10.0.10', '10.10.0.1'))); L(hs, N(g('server'), 240, 460, 'HQ file server', ST('10.10.0.11', '10.10.0.1')));
+      L(hs, N(g('wks'), 390, 460, 'HQ desk')); L(bs, N(g('wks'), 740, 460, 'Branch desk 1')); L(bs, N(g('wks'), 890, 460, 'Branch desk 2')); L(bs, N(g('ipphone'), 1040, 460, 'Branch phone'));
+    },
+    campus(net, N, L, g) {
+      const cloud = N(g('cloud'), 620, 40), fw = N(g('efw'), 620, 150, 'Edge firewall', { gw: '203.0.113.1' }), core = N(g('ecore'), 620, 270, 'Core switch', { gw: '10.0.0.1' });
+      L(cloud, fw, {}, WAN('203.0.113.2')); L(fw, core, { ip: '10.0.0.1', mask: '255.255.255.252' }, { ip: '10.0.0.2', mask: '255.255.255.252' });
+      const b1 = N(g('easw'), 200, 420, 'Building A switch'), b2 = N(g('easw'), 660, 420, 'Building B switch'), srv = N(g('easw'), 1030, 420, 'Server switch'), wlc = N(g('ewlc'), 420, 310, 'Wireless controller');
+      L(core, b1, LAN('10.1.0.1', true), {}); L(core, b2, LAN('10.2.0.1', true), {}); L(core, srv, LAN('10.3.0.1'), {}); L(core, wlc);
+      L(wlc, N(g('eap'), 250, 310, 'Campus AP')); 
+      row(N, g, 'wks', ['A-desk 1', 'A-desk 2'], 560, 60, 140).forEach(n => L(b1, n)); L(b1, N(g('ipphone'), 340, 560, 'A-phone'));
+      row(N, g, 'wks', ['B-desk 1', 'B-desk 2'], 560, 520, 140).forEach(n => L(b2, n)); L(b2, N(g('mfp'), 800, 560, 'B-printer'));
+      L(srv, N(g('server'), 960, 560, 'Directory server', ST('10.3.0.10', '10.3.0.1'))); L(srv, N(g('server'), 1110, 560, 'App server', ST('10.3.0.11', '10.3.0.1')));
+    },
+    dc(net, N, L, g) {
+      const cloud = N(g('cloud'), 560, 40), fw = N(g('efw'), 560, 150, 'Perimeter firewall', { gw: '203.0.113.1' }), lb = N(g('elb'), 560, 270, 'Load balancer', { gw: '10.0.0.1' }), sw = N(g('easw'), 560, 390, 'Server switch');
+      L(cloud, fw, {}, WAN('203.0.113.2')); const ids = N(g('eids'), 560, 270, 'Inline IDS / IPS'); lb.y = 400; sw.y = 520; L(fw, ids, { ip: '10.0.0.1', mask: '255.255.255.252' }, {}); L(ids, lb, {}, { ip: '10.0.0.2', mask: '255.255.255.252' }); L(lb, sw, LAN('10.50.0.1'), {});
+      const names = ['Web 1', 'Web 2', 'App 1', 'DB primary', 'DB replica']; names.forEach((nm, i) => L(sw, N(g('server'), 150 + i * 220, 670, nm, ST('10.50.0.' + (11 + i), '10.50.0.1'))));
+      L(sw, N(g('nas'), 1100, 520, 'Backup storage', ST('10.50.0.40', '10.50.0.1')));
+    },
+    school(net, N, L, g) {
+      const cloud = N(g('cloud'), 560, 40), fw = N(g('efw'), 560, 160, 'School firewall', { gw: '203.0.113.1' });
+      L(cloud, fw, {}, WAN('203.0.113.2'));
+      const staff = N(g('easw'), 170, 320, 'Staff switch'), lab = N(g('easw'), 560, 320, 'Computer-lab switch'), ap = N(g('eap'), 960, 320, 'Guest Wi-Fi AP');
+      L(fw, staff, LAN('10.1.0.1', true), {}); L(fw, lab, LAN('10.2.0.1', true), {}); L(fw, ap, LAN('10.99.0.1', true), {});
+      row(N, g, 'wks', ['Teacher 1', 'Teacher 2'], 500, 70, 140).forEach(n => L(staff, n)); L(staff, N(g('mfp'), 350, 500, 'Staff printer'));
+      row(N, g, 'wks', ['Lab PC 1', 'Lab PC 2', 'Lab PC 3', 'Lab PC 4'], 500, 440, 130).forEach(n => L(lab, n));
+      row(N, g, 'tablet', ['Visitor tablet'], 500, 880, 0).forEach(n => L(ap, n)); L(ap, N(g('phone'), 1030, 500, 'Visitor phone'));
+    },
+    retail(net, N, L, g) {
+      const cloud = N(g('cloud'), 400, 40), fw = N(g('efw'), 400, 170, 'Store firewall', { gw: '203.0.113.1' }), sw = N(g('easw'), 400, 300, 'Store switch'), ap = N(g('eap'), 800, 300, 'Store Wi-Fi');
+      L(cloud, fw, {}, WAN('203.0.113.2')); L(fw, sw, LAN('10.5.0.1', true), {}); L(sw, ap);
+      row(N, g, 'pos', ['POS 1', 'POS 2', 'POS 3'], 460, 100, 140).forEach(n => L(sw, n));
+      row(N, g, 'camera', ['Door camera', 'Aisle camera'], 460, 540, 140).forEach(n => L(sw, n)); L(sw, N(g('nas'), 820, 460, 'Video recorder'));
+      L(ap, N(g('tablet'), 800, 600, 'Inventory tablet')); L(ap, N(g('phone'), 950, 600, 'Manager phone'));
+    }
+  };
+  const NAMES = { home: 'Home network', ent: 'Enterprise network', soho: 'Small office', branch: 'HQ and branch', campus: 'Campus network', dc: 'Data-centre network', school: 'School network', retail: 'Retail store' };
+
   const firstModel = cat => Object.keys(MODELS).find(id => catOfModel(id) === cat);
   const modelOr = (id, cat) => MODELS[id] ? id : firstModel(cat);
   function build(kind) {
-    const net = { id: 'net' + Date.now().toString(36), name: kind === 'home' ? 'Home network' : kind === 'ent' ? 'Enterprise network' : 'New network', nodes: [], links: [], seq: 0, created: Date.now() };
+    const net = { id: 'net' + Date.now().toString(36), name: NAMES[kind] || 'New network', nodes: [], links: [], seq: 0, created: Date.now() };
     if (kind === 'blank') return net;
     const g = k => GEN_FLAT.find(x => x.key === k), N = (spec, x, y, name, extra) => { const n = addNode(net, spec, x, y); if (name) n.name = name; return Object.assign(n, extra || {}); };
     const L = (a, b, ia, ib) => addLink(net, a.id, b.id, ia, ib);
@@ -130,6 +187,7 @@
       const lap = N(g('laptop'), 1020, 180, 'Laptop'), ph = N(g('phone'), 1020, 280, 'Phone'), tv = N(g('tv'), 1020, 380, 'Smart TV'), con = N(g('console'), 1020, 480, 'Game console');
       L(cloud, modem); L(modem, gw, {}, { ip: '203.0.113.2', mask: '255.255.255.252' }); L(gw, sw, { ip: '192.168.1.1', mask: '255.255.255.0', dhcp: true }, {});
       L(sw, ap); L(sw, pc); L(sw, pr); L(ap, lap); L(ap, ph); L(ap, tv); L(ap, con);
+    } else if (SAMPLES[kind]) { SAMPLES[kind](net, N, L, g);
     } else {
       const cloud = N(g('cloud'), 145, 50), fw = N(specModel(firstModel('firewall')), 145, 200, 'Edge firewall', { gw: '203.0.113.1' });
       const core = N(specModel(modelOr('CS-9300-48P', 'switch')), 520, 200, 'Core switch'), dmz = N(g('easw'), 145, 360, 'DMZ switch');
@@ -146,7 +204,7 @@
   LAB.count = () => nets.length;
   LAB.homeBody = () => {
     const card = (k, ico, t, d) => `<button class="mcard labnew" data-act="lab-new" data-k="${k}"><div class="lico">${ico}</div><h3>${t}</h3><div class="muted">${d}</div></button>`;
-    return `<div class="models labtop">${card('home', '🏠', 'Home network', 'Modem, gateway, Wi-Fi AP, laptop, phone, TV, printer and console')}${card('ent', '🏢', 'Enterprise network', 'Firewall, core and access switches, DMZ servers, workstations and Wi-Fi')}${card('blank', '➕', 'Blank network', 'Start empty and add existing or new devices yourself')}</div>
+    return `<div class="models labtop">${card('home', '🏠', 'Home network', 'Modem, gateway, Wi-Fi AP, laptop, phone, TV, printer and console')}${card('ent', '🏢', 'Enterprise network', 'Firewall, core and access switches, DMZ servers, workstations and Wi-Fi')}${card('soho', '🏪', 'Small office', 'Firewall, switch, Wi-Fi AP, desks, printer and NAS')}${card('branch', '🔗', 'HQ and branch', 'Two sites, each with its own firewall, behind one Internet cloud')}${card('campus', '🎓', 'Campus network', 'Firewall, L3 core, two buildings, server switch and wireless controller')}${card('dc', '🗄', 'Data-centre network', 'Firewall, IDS, load balancer and a server farm with storage')}${card('school', '🏫', 'School network', 'Staff, computer-lab and guest Wi-Fi networks on separate subnets')}${card('retail', '🛒', 'Retail store', 'POS terminals, IP cameras, video recorder and store Wi-Fi')}${card('blank', '➕', 'Blank network', 'Start empty and add existing or new devices yourself')}</div>
     <h2 class="vendor-h" style="margin-top:24px">Your virtual networks <span class="muted">· ${nets.length}</span></h2>
     ${nets.length ? `<div class="models">${nets.map(n => `<div class="mcard"><h3>${esc(n.name)}</h3><div class="muted">${n.nodes.length} devices · ${n.links.length} links</div><div class="row" style="margin-top:12px"><button class="btn pri" data-act="lab-open" data-id="${n.id}">Open</button><button class="btn" data-act="lab-dup" data-id="${n.id}">Duplicate</button><button class="btn bad" data-act="lab-del" data-id="${n.id}">Delete</button></div></div>`).join('')}</div>` : '<div class="soon card"><p class="muted">No saved networks yet. Pick a template above to start.</p></div>'}`;
   };
@@ -260,7 +318,7 @@
       case 'lab-dhcp': { const r = runDhcp(net); save(); toast(r.tot ? `DHCP: ${r.ok} of ${r.tot} hosts got an address` : 'No DHCP hosts in this network'); redraw(); redrawIns(); LAB.render(); break; }
       case 'lab-ping': {
         const dst = (dstIp || dstSel || '').trim(); if (!dst) { toast('Choose or type a destination IP'); break; }
-        const r = pingNet(net, srcId, dst); result = r.text; hl = r.path ? { path: r.path, ok: r.ok } : null; LAB.render(); break;
+        const r = pingNet(net, srcId, dst); if (r.ok && window.LABS) LABS.flag('ping'); result = r.text; hl = r.path ? { path: r.path, ok: r.ok } : null; LAB.render(); break;
       }
       case 'lab-clearhl': hl = null; result = ''; LAB.render(); break;
       case 'lab-console': { const n = sel && sel.t === 'n' && nodeBy(net, sel.id); if (n && n.model) { persist(); LAB.id = null; powerOn(n.model, true); authed = false; sessionStorage.removeItem('fwemu.auth'); doBoot(); } break; }

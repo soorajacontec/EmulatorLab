@@ -38,6 +38,22 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 - **Backup and restore:** save the configuration as JSON and load it back.
 - **Light and dark themes**, responsive layout, and an installable offline PWA.
 
+### Home page and guided labs
+
+The home page opens on a landing page: a search box (devices and labs), **Guided labs**, a **Sandbox** row (Virtual Network, Server Room, All devices, resume last device) and recently opened devices. *All devices* opens the full catalog by type; the **← Home** button returns.
+
+Each guided lab is a short list of steps. A floating panel tracks them and ticks each step automatically by reading the live emulator state (device config, Virtual Network, server rooms and pages visited). It has hints, a skip button and saves progress in your browser. Labs: First firewall policy, Address objects, Static routing, Block with a deny policy, Palo Alto security policy, VLANs and trunking, Switch ports and management, Build a home network, Enterprise network failure, Survive a power cut, Cooling failure drill, IPsec VPN tunnels. Add a lab by appending an entry to `DEFS` in `labs.js`.
+
+### Virtual Server Room
+
+The **Server Room** tab builds a room of 19-inch racks (42U by default). Start from a *Small office* room, a *Data-centre row* or a blank rack, then:
+
+- **Mount equipment:** *New equipment* (1U/2U/4U servers, blade chassis, storage, generic switches, firewalls, routers, load balancers, UPS, PDU, KVM, patch panels, cable managers, shelves, blanking panels) or *Existing devices* (any rack-mountable emulated model, which you can open in its own console). Click an empty U first to choose where it goes; edit rack, U position and power state in the inspector.
+- **Watch the room:** each rack shows used U, power draw against its PDU capacity and temperature. The header shows room temperature, heat load against cooling capacity, mains status and alerts. One simulation tick is one minute of room time.
+- **Break things:** cut mains power (racks with a UPS run on battery until it drains, others go down at once), fail the cooling (the room heats up and servers shut down at 45 °C), or overload a rack's PDU to trip its breaker.
+
+Power, heat and battery numbers are simplified approximations. Rooms are saved in your browser.
+
 ### Virtual Network
 
 The **Virtual Network** tab (first tab on the home page) is a topology builder. Start from a **Home** or **Enterprise** template, or a blank canvas, then:
@@ -260,3 +276,38 @@ Issues and pull requests are welcome, especially more accurate command outputs, 
 ## License
 
 Released under the [MIT License](LICENSE). The license covers this project's code only; vendor names and trademarks remain the property of their respective owners.
+
+
+### FortiGate line-up
+
+The Firewall tab lists the full FortiGate range grouped by series: entry-level (30–90), mid-range (100–900), high-end and data centre (1000–7000, including chassis), Rugged (FGR), and FortiGate-VM for hypervisors and clouds plus vCPU tiers. FortiWiFi, SSD (x1) and LTE/5G/DSL/SFP/PoE variants are included. Specifications are approximate.
+
+### Palo Alto line-up
+
+The full PA-400/500, PA-1400/3400, PA-5400/5500/7500, rugged (R), legacy (PA-200/800/3200/5200/7000) and software (VM-Series by size and platform, CN-Series) models are listed by series. Specifications are approximate.
+
+### Cisco switch line-up
+
+The Switches tab now lists Cisco in three groups, each split by series: **Cisco** (Catalyst 9200/9300/9300X/9350/9400/9500/9550/9600, 1200/1300, Industrial Ethernet and legacy 2960/3650/3850/4500/6500/6800), **Cisco Nexus / MDS** (Nexus 9300/9500/9800/3000/3550 and MDS Fibre Channel) and **Cisco Meraki** (MS130/150/390/400 and the Catalyst 9000-M cloud-managed SKUs). Models that were already listed are not duplicated. Specs are approximate. Notes: supervisor engines are not listed as separate devices; modular chassis are modelled with a capped port count (64-100 ports); Nexus, MDS and Meraki all use the same IOS-style CLI as the other Cisco switches rather than NX-OS or the Meraki Dashboard.
+
+### Layer filter
+
+Device categories also have a **Layer** filter (L1 physical, L2 data link, L3 network, L4–7 transport and application). Picking a layer lists every matching device across all categories, grouped by vendor with a category tag: hubs, repeaters and TAPs are L1; switches, bridges and access points L2 (L3-capable switches also L3); routers and gateways L3; firewalls and IDS/IPS L3 and L4–7; load balancers L4–7. Clicking a category tab clears the filter.
+
+### D-Link switch line-up
+
+D-Link now lists 87 switches by series: DGS-1100 Smart Managed, DGS-1210 Smart Managed Plus, DGS-1250, DGS-1510 and DGS-1530 stackable L2+, DGS-1520 and DGS-3130 stackable L3, DGS-3000 managed L2, DGS-3630 L3 core, DXS 10G/40G, DES Fast Ethernet, DIS industrial and DBS Nuclias cloud-managed. Specs are approximate, and unmanaged desktop switches are not included because they have no management interface to emulate.
+
+### Vendor-style switch web UIs
+
+Every switch family has its own web UI skin on top of the shared switch engine: Cisco Catalyst, Cisco Nexus, Cisco Business 1000/1200/1300, Meraki Dashboard, D-Link Smart Console, TP-Link JetStream, HP ProCurve, Aruba AOS-S and Ruijie. Each has its own menu tree and page names (for example *Configuration › Layer2 › VLAN* on Catalyst, *Port Settings* on Cisco Business, *Switch ports* on Meraki), header brand, colours and layout, for light and dark themes. A new **Spanning Tree** page (global mode and priority, per-port role and state) was added. These are vendor-*style* recreations for training; they are not pixel-exact copies of the real firmware pages, which have many more menus than this emulator models. Skins are defined in `SKINS` in `vendors/switches.js` and styled under `body[data-skin=...]` in `styles.css`.
+
+### Live console log
+
+On wide screens the switch dashboard shows a terminal window in the empty area beside the Resources card. It streams a running log in the vendor's own syslog style (Cisco `%FACILITY-SEV-MNEMONIC`, HP/Aruba, D-Link, TP-Link): learned MAC addresses, STP topology changes, SNMP polls, logins, CPU/memory, PoE, and config changes you make. Messages are simulated.
+
+Firewall dashboards (FortiGate, Palo Alto, Sophos, pfSense, Cisco ASA) have the same terminal window, built from the device's own traffic and event logs and written in each vendor's native log format (FortiOS key=value, PAN-OS, SFOS, pfSense filterlog, ASA %ASA messages).
+
+### Sophos line-up
+
+The full XGS range (2nd-gen 2.5 GE and 1st-gen 1 GE desktops with their Wi-Fi "w" variants, 1U and 2U rackmounts), Sophos Firewall VM for hypervisors, public clouds and licence tiers, and the legacy XG and SG series, grouped by series. Specs are approximate.
