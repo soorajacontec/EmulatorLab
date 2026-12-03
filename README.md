@@ -12,7 +12,7 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 
 ## Features
 
-### Platforms (27 models)
+### Platforms (firewalls: Fortinet, Palo Alto, Sophos, pfSense, Cisco ASA)
 
 | Vendor | Models | Depth |
 |---|---|---|
@@ -83,7 +83,7 @@ Add another vendor with `registerVendor(key, { category: 'switch', … })` — s
 
 ### Other network devices
 
-The home page also has tabs for **Access Points, WAPs, TAPs, Routers, Wireless, Modems, Bridges, Gateways, Repeaters, Hubs, Load Balancers and IDS/IPS**. They share one table-driven appliance engine (`vendors/devices.js`): a web GUI with live status and device-specific tables, plus a simple CLI (`show`, `set`, `add`, `del`, `save`, `reboot`, `help`).
+The home page also has tabs for **Access Points, WAPs, TAPs, Routers, Wireless, Modems, Bridges, Gateways, Repeaters, Hubs, Load Balancers, IDS/IPS, IP Cameras, NVR, Access Control, Biometric and BMS**. They share one table-driven appliance engine (`vendors/devices.js`): a web GUI with live status and device-specific tables, plus a simple CLI (`show`, `set`, `add`, `del`, `save`, `reboot`, `help`).
 
 | Type | Vendors / examples | What you can practise |
 |---|---|---|
@@ -99,6 +99,50 @@ The home page also has tabs for **Access Points, WAPs, TAPs, Routers, Wireless, 
 | Hub | Netgear, D-Link | One collision domain, utilisation, collision counters |
 | Load balancer | F5, Kemp, HAProxy | Virtual servers, pools, algorithms, health checks that flap |
 | IDS / IPS | Suricata, Snort, TippingPoint | IDS vs inline IPS, rules, live alerts, drop counters |
+
+### Sandbox pages
+
+Each Sandbox section also has its own page, so you can bookmark or share a direct link. Every page is the same app opened on that section, and **Home** returns to the landing page:
+
+| Page | Opens |
+|---|---|
+| `network.html` | Virtual Network |
+| `serverroom.html` | Server Room |
+| `draw.html` | Draw (network diagrams) |
+| `devices.html` | All devices |
+| `handson.html` | Hands On Lab |
+
+### Hands On Lab
+
+Prebuilt and creatable labs where every device sits in one simulated network and you can watch what happens behind the scenes.
+
+- **14 prebuilt labs and a blank one:** home internet, office firewall + NAT, VLANs and inter-VLAN routing, DMZ, guest Wi-Fi isolation, load-balanced web farm, inline IPS + TAP, CCTV camera network, access control + biometric, building management (BMS), 3-tier application, retail POS isolation, two-site WAN, smart-home IoT isolation.
+- **Device palette:** hosts (PC, laptop, phone, printers, cameras, IoT, NVR, door controller, biometric, BMS), about 20 server types (web, database, DNS, DHCP, mail, AD, proxy, VPN, SIEM, hypervisor and more), Layer-2 and wireless devices, routers, firewalls, gateways, load balancers and the Internet cloud.
+- **Connectivity traffic:** each flow is a source, destination and port. Green dots move along the path for delivered traffic; red dots stop at the device that blocks it.
+- **Backend diagram:** for any flow, one card per device shows what it does with the packet (send, route, ARP, switch, policy, NAT, receive or drop) and a table of addresses and TTL per step.
+- **Changes in the background:** editing an IP, VLAN, firewall rule, NAT setting, cable or power state adds a timeline entry with the background work and which flows flipped between delivered and failed.
+- **Internals preview:** OS layers and flash layout, replayable boot sequence, processes, MAC / ARP / route / policy tables and a generated running config.
+- **Remote View:** log in to any device. Hosts get a terminal (`ipconfig`, `ping`, `traceroute`, `arp`, `route`, `curl`, `telnet`, `dhclient`) and a browser that really travel the lab path; cameras get a live view; printers get a panel; network devices get a `show` console.
+
+The model is simplified (hop-by-hop, source-IP-hash load balancing, no health checks). It is for learning, not a replacement for vendor simulators.
+
+### Security and building devices
+
+Five more device categories share the appliance engine in `vendors/devices.js`:
+
+| Type | Vendors | Practise |
+|---|---|---|
+| IP Cameras | Hikvision, Dahua, Axis, UniFi Protect, Hanwha | Streams and codecs, motion zones, recording, ONVIF / RTSP |
+| NVR / Recorders | Hikvision, Dahua, Axis, UniFi, Hanwha | Channels, disks and storage, retention, RAID |
+| Access Control | HID, Hikvision, Paxton, Honeywell, Suprema | Doors, cardholders, schedules, granted / denied door events |
+| Biometric | ZKTeco, Suprema, IDEMIA, Hikvision, HID | Enrolment, match threshold, liveness, spoof attempts |
+| BMS | Johnson Controls, Honeywell, Schneider, Siemens, Tridium | BACnet / Modbus points, alarms, schedules, setpoints |
+
+Their Device panel shows a drawing of the real device type (dome, bullet or PTZ camera, NVR with drive bays, door controller or reader, face or fingerprint terminal, DIN-rail or room controller) with a matching rear view. Access points and Wi-Fi extenders also have proper rear views. Drawings are original simplified illustrations (`vendors/devart.js`), not vendor artwork.
+
+### Search
+
+The device search box on the home page and in the lab palettes has a gradient outline that follows the light or dark theme. On the home page it suggests devices as you type, across every category: a thumbnail, vendor, form factor, port count and highlighted match. Use ↑ ↓ and Enter to power one on.
 
 ### FortiGate highlights
 
@@ -223,6 +267,10 @@ If the emulator runs on another host or port, point it at the bridge with `ai br
 ```text
 EmulatorLab/
 ├── index.html          # Entry page: loads the core, then one script per vendor
+├── network.html, serverroom.html, draw.html, devices.html, handson.html   # Sandbox section pages (index.html + section key)
+├── labs.js             # Landing page, guided labs, carousels
+├── network.js, serverroom.js, draw.js, handson.js   # Sandbox sections
+├── troubleshoot*.js    # Troubleshooting cards
 ├── app.js              # Core: UI shell, routing/policy engine, logs, device view, CLI terminal, vendor registry
 ├── styles.css          # Shared styles (light/dark), device view, power buttons
 ├── sw.js               # Service worker (offline cache; bump CACHE when files change)
@@ -235,7 +283,9 @@ EmulatorLab/
 │   ├── paloalto.js     # Palo Alto: zones, PAN-OS CLI
 │   ├── sophos.js       # Sophos Firewall: SFOS console
 │   ├── pfsense.js      # pfSense: console menu + shell
-│   └── cisco-asa.js    # Cisco ASA: security levels, ACLs, IOS-style CLI
+│   ├── cisco-asa.js    # Cisco ASA: security levels, ACLs, IOS-style CLI
+│   ├── devices.js      # Table-driven appliances: routers, APs, LBs, IDS/IPS, cameras, NVR, access control, biometric, BMS
+│   └── devart.js       # Device drawings for the security and building types (front and rear)
 └── docs/screenshots/   # Images used in this README
 ```
 
