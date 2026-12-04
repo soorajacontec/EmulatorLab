@@ -17,12 +17,22 @@ It is plain HTML, CSS and JavaScript, with no build step and no dependencies. It
 - **Live search:** gradient search bars that follow the light and dark theme, and suggestions with a device picture as you type.
 - **Guided labs and troubleshooting cards** scroll slowly on their own, with Play and Stop buttons.
 - **More Virtual Network samples:** small office, branch, campus, data centre, school and retail.
+- **Zoom and best fit:** − / 100% / + / ⤢ Fit buttons on the Hands On Lab, Virtual Network, Draw and Server Room canvases, plus Ctrl + wheel zoom and drag-to-pan.
+- **Hands On Lab panel toggle:** a ▾ Hide / ▴ Show button gives the canvas the full height; your choice is remembered.
+- **⌂ Home button** after ← Back on every sandbox page.
+- **About popup:** click the logo (home page or any device sidebar) for creator, contact and a short note about the app.
+- **Shining Resume button** before the home search bar, and **glow-card topic filters** for troubleshooting cases (with live card counts).
+- **Default logins fixed:** the credentials shown on every device's login screen now always work (ZKTeco, Suprema, Axis, Ubiquiti and others were wrong before).
 
 Details for each are further down this page.
 
 ![Home page](docs/screenshots/home-landing.png)
 
 ![Device picker with tiles](docs/screenshots/device-picker.png)
+
+![Troubleshooting topic filters](docs/screenshots/troubleshooting-filter.png)
+
+![About popup](docs/screenshots/about-popup.png)
 
 ---
 
@@ -59,6 +69,14 @@ Details for each are further down this page.
 The home page opens on a landing page: a search box (devices and labs), **Guided labs**, a **Sandbox** row (Virtual Network, Server Room, All devices, resume last device) and recently opened devices. *All devices* opens the full catalog by type; the **← Home** button returns.
 
 Each guided lab is a short list of steps. A floating panel tracks them and ticks each step automatically by reading the live emulator state (device config, Virtual Network, server rooms and pages visited). It has hints, a skip button and saves progress in your browser. Labs: First firewall policy, Address objects, Static routing, Block with a deny policy, Palo Alto security policy, VLANs and trunking, Switch ports and management, Build a home network, Enterprise network failure, Survive a power cut, Cooling failure drill, IPsec VPN tunnels. Add a lab by appending an entry to `DEFS` in `labs.js`.
+
+### Draw and canvas controls
+
+The **Draw** page makes network diagrams (device icons, coloured link types, SN / MAC / IP details, current-flow animation) and exports PDF (CAD sheet), SVG or PNG. Draw, the Server Room, Virtual Network and Hands On Lab all have **zoom out / reset / zoom in / Fit** buttons (Ctrl + wheel also zooms).
+
+| Draw | Server Room |
+|---|---|
+| ![Draw with zoom controls](docs/screenshots/draw-zoom.png) | ![Server Room with zoom controls](docs/screenshots/serverroom-zoom.png) |
 
 ### Virtual Server Room
 
@@ -138,6 +156,7 @@ Prebuilt and creatable labs where every device sits in one simulated network and
 - **Backend diagram:** for any flow, one card per device shows what it does with the packet (send, route, ARP, switch, policy, NAT, receive or drop) and a table of addresses and TTL per step.
 - **Changes in the background:** editing an IP, VLAN, firewall rule, NAT setting, cable or power state adds a timeline entry with the background work and which flows flipped between delivered and failed.
 - **Internals preview:** OS layers and flash layout, replayable boot sequence, processes, MAC / ARP / route / policy tables and a generated running config.
+- **Canvas controls:** zoom out / in, reset to 100%, **Fit** to show every device, Ctrl + wheel to zoom and drag the background to pan. A **Hide / Show** button collapses the Traffic / Backend / Changes / Guide panel for a bigger canvas.
 - **Remote View:** log in to any device. Hosts get a terminal (`ipconfig`, `ping`, `traceroute`, `arp`, `route`, `curl`, `telnet`, `dhclient`) and a browser that really travel the lab path; cameras get a live view; printers get a panel; network devices get a `show` console.
 
 The model is simplified (hop-by-hop, source-IP-hash load balancing, no health checks). It is for learning, not a replacement for vendor simulators.
