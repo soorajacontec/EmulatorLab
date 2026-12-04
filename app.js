@@ -1004,3 +1004,13 @@ function zoomInit(svg, st, W, H, boxes) {
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   });
 }
+
+// ---------- simple scale zoom bar (Draw, Server Room): st = { z }, apply() resizes, fit() returns a scale ----------
+function zoomBar(root, st, apply, fit, lo = .25, hi = 3) {
+  if (!root) return; root.querySelectorAll('.zctl').forEach(z => z.remove());
+  const c = document.createElement('div'); c.className = 'zctl zfix'; c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Zoom');
+  c.innerHTML = '<button type="button" data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" class="zpct" data-z="reset" title="Reset to 100%">100%</button><button type="button" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" data-z="fit" title="Best fit: show everything" aria-label="Best fit">⤢ Fit</button>';
+  const set = z => { st.z = Math.max(lo, Math.min(hi, Math.round(z * 100) / 100)); apply(); c.querySelector('.zpct').textContent = Math.round(st.z * 100) + '%'; };
+  c.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const k = b.dataset.z; if (k === 'in') set(st.z * 1.25); else if (k === 'out') set(st.z / 1.25); else if (k === 'fit') set(fit()); else set(1); });
+  root.appendChild(c); set(st.z || 1); return { set };
+}

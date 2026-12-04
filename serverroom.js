@@ -146,6 +146,9 @@
       <div class="labbody"><aside class="labpal"><div class="row"><button class="chip ${palTab === 'new' ? 'on' : ''}" data-act="room-pal" data-t="new">New equipment</button><button class="chip ${palTab === 'old' ? 'on' : ''}" data-act="room-pal" data-t="old">Existing devices</button></div><div id="palbody">${palette()}</div></aside>
       <section class="labmain rmmain"><div id="rmdyn">${dynamic(room)}</div><p class="muted">1 simulation tick = 1 minute of room time. Heat above cooling capacity raises temperature; servers shut down at 45 °C.</p></section><aside class="labins" id="ins">${inspector(room)}</aside></div></div>`;
     bind(room);
+    const zst = ROOM.zst || (ROOM.zst = { z: 1 }), applyZ = () => { const v = $('#rmdyn'); if (v) v.style.zoom = zst.z; };
+    const fitZ = () => { const v = $('#rmdyn'), m = document.querySelector('.rmmain'); if (!v || !m) return 1; const avail = Math.max(260, innerHeight - v.getBoundingClientRect().top - 90); let best = .3; for (let z = 1.5; z >= .3; z -= .05) { v.style.zoom = z; if (v.scrollWidth * z <= m.clientWidth + 2 && v.getBoundingClientRect().height <= avail) { best = z; break; } } v.style.zoom = zst.z; return Math.round(best * 100) / 100; };
+    zoomBar(document.querySelector('.labx'), zst, applyZ, fitZ, .3, 2); applyZ();
   };
   const redrawIns = () => { const i = $('#ins'); if (i) i.innerHTML = inspector(cur()); };
   const redrawDyn = () => { const v = $('#rmdyn'); if (v) v.innerHTML = dynamic(cur()); };

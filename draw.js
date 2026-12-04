@@ -173,7 +173,7 @@
     return `<h3>Draw</h3><p class="muted" style="font-size:13px">Click a device in the left panel to add it, then drag it into place.<br><br><b>Connect:</b> press <i>Connect</i>, pick a link colour, then click two devices.<br><b>Edit:</b> click a device or a link.<br><b>Details:</b> select a device and fill in SN, MAC, IP, uplink and rack; they show on the drawing (toggle with ℹ Details).<br><b>Delete:</b> select it and press Delete.</p>
     <div class="palg">Link colours</div>${Object.entries(KINDS).map(([k, v]) => `<div class="dglg"><svg width="40" height="10"><line x1="2" y1="5" x2="38" y2="5" stroke="${v.c}" stroke-width="${v.w}" stroke-linecap="round" ${v.d ? `stroke-dasharray="${v.d}"` : ''}/></svg>${v.label}</div>`).join('')}`;
   }
-  const paint = () => { const w = $('#dgwrap'); if (w) w.innerHTML = svgOf(cur(), true); bindSvg(); };
+  const paint = () => { const w = $('#dgwrap'); if (w) w.innerHTML = svgOf(cur(), true); bindSvg(); dzApply(); };
   const redrawIns = () => { const i = $('#ins'); if (i) { i.innerHTML = inspector(cur()); bindIns(); } };
   DRAW.render = () => {
     const d = cur(); if (!d) { DRAW.id = null; return render(); }
@@ -188,9 +188,15 @@
       <div class="labbody"><aside class="labpal"><input id="dgpq" type="search" placeholder="Search ${Object.keys(TYPES).length} device types…" value="${esc(palQ)}" aria-label="Search device types" style="margin-bottom:8px"><div id="dgpb">${palette()}</div></aside><section class="labmain"><div class="dgkbar"><b class="muted">Link type</b><span class="dgkinds" role="group" aria-label="Link type">${Object.entries(KINDS).map(([k, v]) => `<button class="dgk${k === kind ? ' on' : ''}" data-act="draw-kind" data-k="${k}" title="${v.label}" style="--kc:${v.c}"><i></i>${v.label}</button>`).join('')}</span></div><div class="dgscroll" id="dgwrap">${svgOf(d, true)}</div><p class="muted">${conn ? (pend ? 'Now click the second device.' : 'Connect mode: click the first device.') : 'Drag devices to arrange. Use Connect to draw links in the selected colour.'}</p></section><aside class="labins" id="ins">${inspector(d)}</aside></div></div>`;
     const pq = $('#dgpq'); if (pq) pq.oninput = () => { palQ = pq.value; $('#dgpb').innerHTML = palette(); };
     $('#dgside').onchange = e => { defSide = e.target.value; localStorage.setItem('emu.drawside', defSide); DRAW.render(); };
-    bindSvg(); bindIns();
+    if (dzFor !== d.id) { dz.z = 1; dzFor = d.id; }
+    bindSvg(); bindIns(); dzApply();
+    const zb = zoomBar(document.querySelector('.labx'), dz, dzApply, dzFit);
+    const scr = document.querySelector('.dgscroll'); if (scr) scr.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zb.set(dz.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
   };
-  function pt(e) { const r = $('#dgsvg').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  const dz = { z: 1 }; let dzFor = null;
+  const dzApply = () => { const s = $('#dgsvg'); if (!s) return; s.style.width = (+s.getAttribute('width') * dz.z) + 'px'; s.style.height = (+s.getAttribute('height') * dz.z) + 'px'; };
+  const dzFit = () => { const s = $('#dgsvg'), sc = document.querySelector('.dgscroll'); if (!s || !sc) return 1; return Math.min(2, (sc.clientWidth - 6) / +s.getAttribute('width'), (sc.clientHeight - 6) / +s.getAttribute('height')); };
+  function pt(e) { const r = $('#dgsvg').getBoundingClientRect(); return [(e.clientX - r.left) / dz.z, (e.clientY - r.top) / dz.z]; }
   function bindSvg() {
     const s = $('#dgsvg'); if (!s) return; const d = cur();
     s.onpointerdown = e => {
