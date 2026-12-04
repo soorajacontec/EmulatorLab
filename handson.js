@@ -353,20 +353,23 @@
   HANDS.render = () => {
     const lab = cur(); if (!lab) { HANDS.id = null; return render(); }
     if (!snap) snap = snapshot(lab);
-    app.innerHTML = `<div class="labx hx"><div class="labbar"><button class="btn" data-act="hands-back">← Back</button><input id="hxname" value="${esc(lab.name)}" aria-label="Lab name"><span class="grow"></span>
+    app.innerHTML = `<div class="labx hx"><div class="labbar"><button class="btn" data-act="hands-back">← Back</button><button class="btn" data-act="labs-landing" title="Go to the home page">⌂ Home</button><span class="grow"></span>
       <button class="btn ${connect ? 'pri' : ''}" data-act="hands-conn" title="Click two devices to cable them">🔗 Connect</button><button class="btn ${running ? 'pri' : ''}" data-act="hands-run" title="Animate live traffic">${running ? '⏸ Traffic' : '▶ Traffic'}</button><button class="btn" data-act="hands-dhcp">Run DHCP</button><button class="btn bad" data-act="hands-clear" title="Remove every device" aria-label="Clear">🗑</button><button class="btn" data-act="theme" aria-label="Toggle theme">${theme() === 'dark' ? '☀' : '☾'}</button></div>
       <div class="labbody"><aside class="labpal"><input id="hxq" type="search" placeholder="Search devices…" value="${esc(palQ)}" aria-label="Search devices" style="margin-bottom:8px"><div id="hxpal">${palette()}</div></aside>
       <section class="labmain"><div class="labcv" id="hxcv"><svg id="hxsvg" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Lab topology">${canvas()}</svg></div>
-        <div class="hxtabs" role="tablist">${TABS.map(([k, l]) => `<button class="hxtab${tab === k ? ' on' : ''}" role="tab" data-act="hands-tab" data-k="${k}">${l}</button>`).join('')}</div><div class="hxpanel" id="hxpanel">${panelHtml(lab)}</div></section>
+        <div class="hxtabs" role="tablist">${TABS.map(([k, l]) => `<button class="hxtab${tab === k ? ' on' : ''}" role="tab" data-act="hands-tab" data-k="${k}">${l}</button>`).join('')}<button class="hxtab hxtog" data-act="hands-ptog" aria-expanded="${panelOpen}" title="Show or hide this panel">${panelOpen ? '▾ Hide' : '▴ Show'}</button></div><div class="hxpanel" id="hxpanel"${panelOpen ? '' : ' hidden'}>${panelHtml(lab)}</div></section>
       <aside class="labins" id="hxins">${inspector()}</aside></div></div>`;
     $('#hxq').oninput = e => { palQ = e.target.value; $('#hxpal').innerHTML = palette(); };
-    $('#hxname').onchange = e => { lab.name = e.target.value.trim() || lab.name; persist(); };
-    bindSvg(); startTick();
+    bindSvg(); zinit(); startTick();
   };
+  let panelOpen = localStorage.getItem('emu.hxpanel') !== '0';
+  const setPanel = on => { panelOpen = on; localStorage.setItem('emu.hxpanel', on ? '1' : '0'); const p = $('#hxpanel'), b = document.querySelector('.hxtog'); if (p) p.hidden = !on; if (b) { b.textContent = on ? '▾ Hide' : '▴ Show'; b.setAttribute('aria-expanded', on); } requestAnimationFrame(() => { const s = $('#hxsvg'); if (s && window.zoomInit && zst.v) zinit(); }); };
+  const zst = { v: null }; let zfor = null;
+  const zinit = () => { const lab = cur(); if (!lab) return; if (zfor !== lab.id) { zst.v = null; zfor = lab.id; } zoomInit($('#hxsvg'), zst, CW, CH, () => cur().nodes.map(n => [n.x, n.y, NW, NH])); };
   const drawCanvas = () => { const s = $('#hxsvg'); if (s) s.innerHTML = canvas(); };
   const drawIns = () => { const e = $('#hxins'); if (e) e.innerHTML = inspector(); };
   const drawPanel = () => { const e = $('#hxpanel'); if (e && cur()) e.innerHTML = panelHtml(cur()); document.querySelectorAll('.hxtab').forEach(b => b.classList.toggle('on', b.dataset.k === tab)); };
-  function pt(e) { const r = $('#hxsvg').getBoundingClientRect(); return [(e.clientX - r.left) * CW / r.width, (e.clientY - r.top) * CH / r.height]; }
+  function pt(e) { const p = zoomPt($('#hxsvg'), e); return [p.x, p.y]; }
   function bindSvg() {
     const s = $('#hxsvg'); if (!s) return; const lab = cur();
     s.onpointerdown = e => {
@@ -620,7 +623,8 @@
       case 'hands-add': { const k = d.t, n = addNode(lab, k, 160 + Math.random() * 700 | 0, 120 + Math.random() * 400 | 0); n.x = Math.round(n.x / 10) * 10; n.y = Math.round(n.y / 10) * 10; sel = { t: 'n', id: n.id }; applyChange(`Added ${n.name}`, 'node', n.name); break; }
       case 'hands-delnode': { const n = sel && nodeBy(lab, sel.id); if (!n) break; lab.nodes = lab.nodes.filter(x => x.id !== n.id); lab.links = lab.links.filter(l => l.a !== n.id && l.b !== n.id); lab.flows = lab.flows.filter(f => f.src !== n.id && f.dstNode !== n.id); sel = null; applyChange(`Removed ${n.name}`, 'node', n.name); break; }
       case 'hands-dellink': { const l = sel && lab.links.find(x => x.id === sel.id); if (!l) break; lab.links = lab.links.filter(x => x !== l); sel = null; applyChange('Cable removed', 'link'); break; }
-      case 'hands-tab': tab = d.k; document.querySelectorAll('.hxtab').forEach(b => b.classList.remove('flash')); drawPanel(); break;
+      case 'hands-ptog': setPanel(!panelOpen); break;
+      case 'hands-tab': if (!panelOpen) setPanel(true); tab = d.k; document.querySelectorAll('.hxtab').forEach(b => b.classList.remove('flash')); drawPanel(); break;
       case 'hands-flow': if (e && e.target.closest('select,input,button')) break; selFlow = d.id; drawCanvas(); drawPanel(); break;
       case 'hands-backend': selFlow = d.id; tab = 'backend'; drawCanvas(); drawPanel(); break;
       case 'hands-addflow': { const h = lab.nodes.filter(n => role(n) === 'host'); if (!h.length) { toast('Add an end device first'); break; } lab.flows.push({ id: uid('f'), src: h[0].id, dst: '8.8.8.8', dstNode: '', port: '443', on: true }); selFlow = lab.flows.at(-1).id; applyChange('Traffic flow added', 'cfg'); break; }

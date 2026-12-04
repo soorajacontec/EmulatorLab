@@ -252,11 +252,11 @@
   LAB.render = () => {
     const net = cur(); if (!net) { LAB.id = null; return render(); }
     if (!srcId || !nodeBy(net, srcId)) srcId = (net.nodes.find(n => n.role === 'host') || net.nodes[0] || {}).id || '';
-    app.innerHTML = `<div class="labx"><div class="labbar"><button class="btn" data-act="lab-back">← Back</button><input id="labname" value="${esc(net.name)}" aria-label="Network name"><span class="grow"></span>
+    app.innerHTML = `<div class="labx"><div class="labbar"><button class="btn" data-act="lab-back">← Back</button><button class="btn" data-act="labs-landing" title="Go to the home page">⌂ Home</button><span class="grow"></span>
       <button class="btn ${connect ? 'pri' : ''}" data-act="lab-conn" title="Connect two devices with a cable">🔗 Connect${connect ? ' (on)' : ''}</button><button class="btn" data-act="lab-dhcp" title="Assign addresses to hosts that use DHCP">Run DHCP</button><button class="btn" data-act="theme">${theme() === 'dark' ? '☀' : '☾'}</button></div>
       <div class="labbody"><aside class="labpal"><div class="row"><button class="chip ${palTab === 'new' ? 'on' : ''}" data-act="lab-pal" data-t="new">New devices</button><button class="chip ${palTab === 'old' ? 'on' : ''}" data-act="lab-pal" data-t="old">Existing devices</button></div><div id="palbody">${palette()}</div></aside>
       <section class="labmain"><div class="labcv"><svg id="cv" width="100%" viewBox="0 0 ${CW} ${CH}">${canvas()}</svg></div>${testPanel()}</section><aside class="labins" id="ins">${inspector()}</aside></div></div>`;
-    bind();
+    bind(); zinit();
   };
   const redraw = () => { const cv = $('#cv'); if (cv) cv.innerHTML = canvas(); };
   const redrawIns = () => { const i = $('#ins'); if (i) i.innerHTML = inspector(); };
@@ -276,7 +276,6 @@
     };
     cv.onpointermove = e => { if (!drag) return; const n = nodeBy(net, drag.id), pt = svgPt(cv, e); n.x = Math.max(NW / 2, Math.min(CW - NW / 2, Math.round(pt.x + drag.dx))); n.y = Math.max(NH / 2, Math.min(CH - NH / 2, Math.round(pt.y + drag.dy))); drag.moved = true; redraw(); };
     cv.onpointerup = () => { if (drag && drag.moved) save(); drag = null; };
-    const nm = $('#labname'); nm.onchange = () => { net.name = nm.value.trim() || net.name; save(); };
     const pc = $('#palcat'); if (pc) pc.onchange = () => { palCat = pc.value; $('#palbody').innerHTML = palette(); bindPal(); };
     bindPal(); bindIns();
     const ts = $('#tsrc'); ts.onchange = () => { srcId = ts.value; };
@@ -284,7 +283,9 @@
     $('#tip').oninput = e => { dstIp = e.target.value; if (dstIp) { dstSel = ''; $('#tdst').value = ''; } };
   }
   function bindPal() { const q = $('#palq'); if (q) q.oninput = () => { palQ = q.value; const p = q.selectionStart; $('#palbody').innerHTML = palette(); const n = $('#palq'); n.focus(); n.setSelectionRange(p, p); bindPal(); const pc = $('#palcat'); pc.onchange = () => { palCat = pc.value; $('#palbody').innerHTML = palette(); bindPal(); }; }; }
-  function svgPt(cv, e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * CW / r.width, y: (e.clientY - r.top) * CH / r.height }; }
+  function svgPt(cv, e) { return zoomPt(cv, e); }
+  const zst = { v: null }; let zfor = null;
+  const zinit = () => { const net = cur(); if (!net) return; if (zfor !== net.id) { zst.v = null; zfor = net.id; } zoomInit($('#cv'), zst, CW, CH, () => cur().nodes.map(n => [n.x, n.y, NW, NH])); };
   function bindIns() {
     const ins = $('#ins'); if (!ins) return;
     ins.onchange = e => {

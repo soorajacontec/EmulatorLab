@@ -951,3 +951,56 @@ setInterval(() => { if (S.model && authed && !booting) { simulateTick(); if (pag
 if (S.model && !S.cfg) { S = { model: null }; }
 render();
 });
+
+// ---------- About popup: click the logo ----------
+function showAbout() {
+  let d = $('#about');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'about'; d.className = 'aboutdlg'; document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-about-close]')) d.close(); });
+  }
+  d.innerHTML = `<div class="abhead"><img src="icon.svg" alt=""><div><h2>Network Emulator Lab</h2><span class="muted">Network &amp; security training emulator</span></div><button class="btn sm" data-about-close aria-label="Close">✕</button></div>
+  <dl class="abmeta"><dt>Created by</dt><dd>SSK BLUM</dd><dt>Email</dt><dd><a href="mailto:soorajsknairqa@gmail.com">soorajsknairqa@gmail.com</a></dd></dl>
+  <h3>About this application</h3>
+  <p>A browser-based lab for learning networking and security. Power on virtual firewalls, switches, routers, access points, load balancers, IDS/IPS sensors, IP cameras, NVRs, access-control, biometric and building-management devices and practise with vendor-style web GUIs and CLIs.</p>
+  <p>Build networks in the <b>Hands On Lab</b>, <b>Virtual Network</b> and <b>Server Room</b>, follow guided labs and troubleshooting cards, and watch traffic, backend working and configuration changes live.</p>
+  <p class="muted" style="font-size:12px">Plain HTML, CSS and JavaScript with no build step, installable and works offline. Unofficial training tool: not affiliated with any vendor; specifications and outputs are approximate and for learning only.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-about-close>Close</button></div>`;
+  if (!d.open) d.showModal();
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.lgbrand, .side .brand')) { e.preventDefault(); showAbout(); } });
+
+// ---------- zoom / pan / fit for SVG canvases (Hands On Lab, Virtual Network) ----------
+// st = { v: null | {x,y,w,h} } is owned by the caller so the view survives re-renders.
+function zoomPt(svg, e) { const m = svg.getScreenCTM(); if (!m) return { x: 0, y: 0 }; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return { x: p.x, y: p.y }; }
+function zoomInit(svg, st, W, H, boxes) {
+  if (!svg) return; const host = svg.parentElement;
+  const base = () => { const r = svg.getBoundingClientRect(), ar = r.width && r.height ? r.width / r.height : W / H; return { ar, w: W, h: W / ar }; };
+  const cur = () => st.v || (() => { const b = base(); return { x: (W - b.w) / 2, y: (H - b.h) / 2, w: b.w, h: b.h }; })();
+  const zoomAt = (f, cx, cy) => { const v = cur(), w = Math.max(W / 6, Math.min(W * 2, v.w / f)), k = w / v.w, h = v.h * k; st.v = { x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w, h }; svg.setAttribute('viewBox', `${st.v.x} ${st.v.y} ${w} ${h}`); const p = host.querySelector('.zpct'); if (p) p.textContent = Math.round(W / w * 100) + '%'; };
+  const fit = () => {
+    const bs = boxes(); if (!bs.length) { st.v = null; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); return setPct(); }
+    const x0 = Math.min(...bs.map(b => b[0] - b[2] / 2)) - 50, x1 = Math.max(...bs.map(b => b[0] + b[2] / 2)) + 50, y0 = Math.min(...bs.map(b => b[1] - b[3] / 2)) - 50, y1 = Math.max(...bs.map(b => b[1] + b[3] / 2)) + 50;
+    const b = base(); let w = x1 - x0, h = y1 - y0; if (w / h < b.ar) w = h * b.ar; else h = w / b.ar;
+    const sc = Math.max(W / 2.5, Math.min(W * 2, w)) / w; w *= sc; h *= sc;
+    st.v = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h }; svg.setAttribute('viewBox', `${st.v.x} ${st.v.y} ${w} ${h}`); setPct();
+  };
+  const setPct = () => { const p = host.querySelector('.zpct'); if (p) p.textContent = Math.round(W / (st.v ? st.v.w : base().w) * 100) + '%'; };
+  const reset = () => { st.v = null; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); setPct(); };
+  if (st.v) svg.setAttribute('viewBox', `${st.v.x} ${st.v.y} ${st.v.w} ${st.v.h}`);
+  host.style.position = 'relative'; host.querySelectorAll('.zctl').forEach(z => z.remove());
+  const c = document.createElement('div'); c.className = 'zctl'; c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Zoom');
+  c.innerHTML = '<button type="button" data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" class="zpct" data-z="reset" title="Reset to 100%">100%</button><button type="button" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" data-z="fit" title="Best fit: show every device" aria-label="Best fit">⤢ Fit</button>';
+  c.addEventListener('pointerdown', e => e.stopPropagation());
+  c.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; e.stopPropagation(); const k = b.dataset.z; if (k === 'in') zoomAt(1.25, cur().x + cur().w / 2, cur().y + cur().h / 2); else if (k === 'out') zoomAt(1 / 1.25, cur().x + cur().w / 2, cur().y + cur().h / 2); else if (k === 'fit') fit(); else reset(); });
+  host.appendChild(c); setPct();
+  host.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const p = zoomPt(svg, e); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  // drag empty background to pan
+  svg.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('[data-nid],.nd,[data-lid],.lnk')) return;
+    const v0 = cur(), r = svg.getBoundingClientRect(), sx = e.clientX, sy = e.clientY; let moved = false;
+    const mv = ev => { const dx = (ev.clientX - sx) * v0.w / r.width, dy = (ev.clientY - sy) * v0.h / r.height; if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; if (!moved) return; st.v = { x: v0.x - dx, y: v0.y - dy, w: v0.w, h: v0.h }; svg.setAttribute('viewBox', `${st.v.x} ${st.v.y} ${st.v.w} ${st.v.h}`); svg.style.cursor = 'grabbing'; };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); svg.style.cursor = ''; };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+}

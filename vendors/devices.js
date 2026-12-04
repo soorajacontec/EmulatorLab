@@ -219,7 +219,9 @@
   function defaultApConfig(id) {
     const m = MODELS[id], vd = VENDORS[m.v], sp = TYPES[vd.dtype];
     const ifaces = m.ports.map((n, k) => ({ name: n, alias: '', role: m.roles[n] || 'lan', zone: '', ip: '0.0.0.0', mask: '0.0.0.0', status: 'up', link: k < Math.min(3, m.ports.length), access: [], speed: sp === TYPES.hub ? '10' : 'auto', rx: 0, tx: 0 }));
-    const c = { hostname: vd.defHost, serial: vd.serial(), timezone: 'UTC', dns1: '1.1.1.1', dns2: '8.8.8.8', idle: 600, admin: { user: 'admin', pass: vd.pass }, enablePass: '', interfaces: ifaces, users: [{ name: 'admin', group: 'administrator', status: 'enable' }], policies: [], addresses: [], services: [], routes: [], vpn: [], saved: true };
+    // the account that really works is the one the login banner advertises: "user / password"; "(blank)" and "(...)" notes mean an empty password
+    function loginOf(vd) { const [u, ...r] = String(vd.defaultLogin || 'admin / admin').split(' / '), pw = (r.join(' / ') || '').trim(); return { user: u.trim() || 'admin', pass: /^\(/.test(pw) ? '' : pw }; }
+    const c = { hostname: vd.defHost, serial: vd.serial(), timezone: 'UTC', dns1: '1.1.1.1', dns2: '8.8.8.8', idle: 600, admin: loginOf(vd), enablePass: '', interfaces: ifaces, users: [{ name: loginOf(vd).user, group: 'administrator', status: 'enable' }], policies: [], addresses: [], services: [], routes: [], vpn: [], saved: true };
     sp.globals.forEach(f => { c[f.k] = f.d; });
     sp.tables.forEach(t => { if (t.coll !== 'interfaces') c[t.coll] = t.seed ? t.seed(m) : []; });
     if (sp.init) sp.init(c, m); if (sp.post) sp.post(c, m); return c;
@@ -1032,7 +1034,7 @@
     ['CAM-AXIS-P3265', 'AXIS P3265-LVE Dome', 'Dome', C1, { specs: camRow('Dome', '2 MP', 'Lightfinder, IK10') }],
     ['CAM-AXIS-M2036', 'AXIS M2036-LE Bullet', 'Bullet', C1, { specs: camRow('Bullet', '4 MP', 'OptimizedIR') }],
     ['CAM-AXIS-Q6135', 'AXIS Q6135-LE PTZ', 'PTZ', C1, { specs: camRow('PTZ', '2 MP', '32x optical zoom') }],
-  ] }, base, { pass: 'root', defaultLogin: 'root / (set at first login)' }));
+  ] }, base, { pass: 'root', defaultLogin: 'root / (blank)' }));
   reg('uvc-cam', 'camera', Object.assign({ label: 'Ubiquiti UniFi Protect', fw: 'UniFi Protect 4.0 (camera, emulated)', defHost: 'UVC-G4', serial: () => '70A741' + rnd(100000, 999999), palette: PAL('#3a4048', '#0559c9'), list: [
     ['CAM-UVC-G5-BULLET', 'UVC G5 Bullet', 'Bullet', C1, { specs: camRow('Bullet', '2K (5 MP)', 'PoE, local storage via NVR') }],
     ['CAM-UVC-G5-DOME', 'UVC G5 Dome', 'Dome', C1, { specs: camRow('Dome', '2K (5 MP)', 'PoE, IR') }],
@@ -1041,7 +1043,7 @@
   reg('hanwha-cam', 'camera', Object.assign({ label: 'Hanwha Vision', fw: '2.20.00 (Wisenet, emulated)', defHost: 'Wisenet', serial: () => 'ZDK' + rnd(10000, 99999) + 'H' + rnd(100000, 999999), palette: PAL('#1d2733', '#f58220'), list: [
     ['CAM-HAN-QND', 'Wisenet Q QND-8080R Dome', 'Dome', C1, { specs: camRow('Dome', '5 MP', 'WiseStream III') }],
     ['CAM-HAN-XNO', 'Wisenet X XNO-8080R Bullet', 'Bullet', C1, { specs: camRow('Bullet', '5 MP', 'AI object detection') }],
-  ] }, base, { pass: '', defaultLogin: 'admin / (set at first login)' }));
+  ] }, base, { pass: '', defaultLogin: 'admin / (blank)' }));
   // access control
   const acsRow = (t, d, ext) => [['Type', t], ['Doors', d], ['Readers', ext], ['Protocols', 'OSDP / Wiegand']];
   const A4 = 'LAN:lan RS485:lan';
@@ -1076,7 +1078,7 @@
     ['BIO-SUP-BS3', 'BioStation 3', 'Terminal', 'LAN:lan', { mod: 'Fingerprint', specs: bioRow('Fingerprint', '500,000 templates', 'Live finger detection') }],
     ['BIO-SUP-FS2', 'FaceStation 2', 'Terminal', 'LAN:lan', { mod: 'Face', specs: bioRow('Face', '30,000 users', 'Fake-face detection') }],
     ['BIO-SUP-BEPRO', 'BioEntry P2', 'Reader', 'LAN:lan', { mod: 'Fingerprint', specs: bioRow('Fingerprint', '100,000 templates', 'IP65 outdoor') }],
-  ] }, base, { pass: 'admin', defaultLogin: 'admin / (set at first login)' }));
+  ] }, base, { pass: 'admin', defaultLogin: 'admin / (blank)' }));
   reg('idemia-bio', 'bio', Object.assign({ label: 'IDEMIA', fw: 'MorphoWave 4.5 (emulated)', defHost: 'Morpho', serial: () => 'MW' + rnd(1000000, 9999999), palette: PAL('#2a2f45', '#7048e8'), list: [
     ['BIO-IDE-MWCOMPACT', 'MorphoWave Compact', 'Terminal', 'LAN:lan', { mod: 'Contactless fingerprint', specs: bioRow('Contactless 4-finger', '3,000 users', '1 s identification') }],
     ['BIO-IDE-VP', 'VisionPass SP', 'Terminal', 'LAN:lan', { mod: 'Face', specs: bioRow('Face', '10,000 users', '3D + IR') }],
@@ -1130,7 +1132,7 @@
     ['NVR-AXIS-S3008', 'AXIS S3008 Recorder (8-ch PoE)', 'Desktop NVR', NV(8), { bays: 1, ch: 8, hdd: 4, specs: nvrRow('8', '1', 'Built-in PoE switch') }],
     ['NVR-AXIS-S3016', 'AXIS S3016 Recorder (16-ch PoE)', '1U Rack', NV(16), { bays: 2, ch: 16, hdd: 8, specs: nvrRow('16', '2', 'Built-in PoE switch') }],
     ['NVR-AXIS-S1232', 'AXIS S1232 Tower Server', '2U Rack', 'LAN1:lan LAN2:lan', { bays: 4, ch: 64, hdd: 8, specs: nvrRow('64', '4', 'Camera Station') }],
-  ] }, base, { pass: 'root', defaultLogin: 'root / (set at first login)' }));
+  ] }, base, { pass: 'root', defaultLogin: 'root / (blank)' }));
   reg('unvr', 'nvr', Object.assign({ label: 'Ubiquiti UniFi Protect', fw: 'UniFi OS 3.2 (NVR, emulated)', defHost: 'UNVR', serial: () => '70A741' + rnd(100000, 999999), palette: PAL('#3a4048', '#0559c9'), list: [
     ['NVR-UNVR', 'UniFi UNVR (4-bay)', '1U Rack', 'LAN1:lan', { bays: 4, ch: 30, hdd: 8, specs: nvrRow('30', '4', '4 × 3.5" bays') }],
     ['NVR-UNVRPRO', 'UniFi UNVR Pro (7-bay)', '2U Rack', 'LAN1:lan LAN2:lan', { bays: 7, ch: 50, hdd: 10, specs: nvrRow('50', '7', '7 × 3.5" bays, 10G') }],
@@ -1138,5 +1140,5 @@
   reg('hanwha-nvr', 'nvr', Object.assign({ label: 'Hanwha Vision', fw: '2.20 (Wisenet NVR, emulated)', defHost: 'Wisenet-NVR', serial: () => 'ZDK' + rnd(10000, 99999) + 'N' + rnd(100000, 999999), palette: PAL('#1d2733', '#f58220'), list: [
     ['NVR-HAN-QRN', 'Wisenet QRN-810S (8-ch)', 'Desktop NVR', 'LAN1:lan', { bays: 2, ch: 8, hdd: 6, specs: nvrRow('8', '2', '4K, H.265') }],
     ['NVR-HAN-XRN', 'Wisenet XRN-420S (64-ch)', '2U Rack', 'LAN1:lan LAN2:lan', { bays: 8, ch: 64, hdd: 10, specs: nvrRow('64', '8', 'RAID') }],
-  ] }, base, { pass: '', defaultLogin: 'admin / (set at first login)' }));
+  ] }, base, { pass: '', defaultLogin: 'admin / (blank)' }));
 })();

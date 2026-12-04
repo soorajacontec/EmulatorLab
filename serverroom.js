@@ -140,7 +140,7 @@
   }
   ROOM.render = () => {
     const room = cur(); if (!room) { ROOM.id = null; return render(); } if (!sel.r || !room.racks.some(r => r.id === sel.r)) sel = { r: room.racks[0] && room.racks[0].id, i: null, u: 0 };
-    app.innerHTML = `<div class="labx rmx"><div class="labbar"><button class="btn" data-act="room-back">← Back</button><input id="rmname" value="${esc(room.name)}" aria-label="Room name"><span class="grow"></span>
+    app.innerHTML = `<div class="labx rmx"><div class="labbar"><button class="btn" data-act="room-back">← Back</button><button class="btn" data-act="labs-landing" title="Go to the home page">⌂ Home</button><span class="grow"></span>
       <label class="rmin">Cooling kW <input id="rmcool" type="text" value="${room.coolKW}" size="3"></label><label class="rmin">Ambient °C <input id="rmamb" type="text" value="${room.ambient}" size="3"></label>
       <button class="btn" data-act="room-addrack">+ Rack</button><button class="btn ${room.grid === 'off' ? 'bad' : ''}" data-act="room-grid">${room.grid === 'on' ? '⚡ Cut mains power' : '⚡ Restore mains power'}</button><button class="btn ${room.cool === 'fail' ? 'bad' : ''}" data-act="room-cool">${room.cool === 'fail' ? '❄ Restore cooling' : '❄ Fail cooling'}</button><button class="btn" data-act="theme">${theme() === 'dark' ? '☀' : '☾'}</button></div>
       <div class="labbody"><aside class="labpal"><div class="row"><button class="chip ${palTab === 'new' ? 'on' : ''}" data-act="room-pal" data-t="new">New equipment</button><button class="chip ${palTab === 'old' ? 'on' : ''}" data-act="room-pal" data-t="old">Existing devices</button></div><div id="palbody">${palette()}</div></aside>
@@ -154,7 +154,6 @@
     const q = $('#palq'); if (q) q.oninput = () => { palQ = q.value; const p = q.selectionStart; $('#palbody').innerHTML = palette(); const n = $('#palq'); n.focus(); n.setSelectionRange(p, p); bindPal(); };
   }
   function bind(room) {
-    const nm = $('#rmname'); nm.onchange = () => { room.name = nm.value.trim() || room.name; persist(); };
     $('#rmcool').onchange = e => { const v = +e.target.value; if (!(v >= 0 && v <= 500)) { toast('Cooling: 0-500 kW'); e.target.value = room.coolKW; return; } room.coolKW = v; persist(); redrawDyn(); };
     $('#rmamb').onchange = e => { const v = +e.target.value; if (!(v >= 5 && v <= 40)) { toast('Ambient: 5-40 °C'); e.target.value = room.ambient; return; } room.ambient = v; persist(); };
     bindPal();

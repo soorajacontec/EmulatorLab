@@ -177,7 +177,7 @@
   const redrawIns = () => { const i = $('#ins'); if (i) { i.innerHTML = inspector(cur()); bindIns(); } };
   DRAW.render = () => {
     const d = cur(); if (!d) { DRAW.id = null; return render(); }
-    app.innerHTML = `<div class="labx dgx"><div class="labbar"><button class="btn" data-act="draw-back">← Back</button><input id="dgtitle" value="${esc(d.name)}" aria-label="Diagram name"><span class="grow"></span>
+    app.innerHTML = `<div class="labx dgx"><div class="labbar"><button class="btn" data-act="draw-back">← Back</button><button class="btn" data-act="labs-landing" title="Go to the home page">⌂ Home</button><span class="grow"></span>
       
       <span class="dgtools"><button class="btn ${conn ? 'pri' : ''}" data-act="draw-conn" title="Click two devices to link them">🔗 Connect</button>
       <span class="dggrp" role="group" aria-label="Device details"><button class="btn ${details ? 'pri' : ''}" data-act="draw-det" title="Show SN, MAC, IP, uplink and rack on each device">ℹ Details</button><select id="dgside" aria-label="Where to place the details" title="Where the details are placed"><option value="right" ${defSide === 'right' ? 'selected' : ''}>▶ Right</option><option value="left" ${defSide === 'left' ? 'selected' : ''}>◀ Left</option><option value="below" ${defSide === 'below' ? 'selected' : ''}>▼ Below</option></select></span>
@@ -188,7 +188,6 @@
       <div class="labbody"><aside class="labpal"><input id="dgpq" type="search" placeholder="Search ${Object.keys(TYPES).length} device types…" value="${esc(palQ)}" aria-label="Search device types" style="margin-bottom:8px"><div id="dgpb">${palette()}</div></aside><section class="labmain"><div class="dgkbar"><b class="muted">Link type</b><span class="dgkinds" role="group" aria-label="Link type">${Object.entries(KINDS).map(([k, v]) => `<button class="dgk${k === kind ? ' on' : ''}" data-act="draw-kind" data-k="${k}" title="${v.label}" style="--kc:${v.c}"><i></i>${v.label}</button>`).join('')}</span></div><div class="dgscroll" id="dgwrap">${svgOf(d, true)}</div><p class="muted">${conn ? (pend ? 'Now click the second device.' : 'Connect mode: click the first device.') : 'Drag devices to arrange. Use Connect to draw links in the selected colour.'}</p></section><aside class="labins" id="ins">${inspector(d)}</aside></div></div>`;
     const pq = $('#dgpq'); if (pq) pq.oninput = () => { palQ = pq.value; $('#dgpb').innerHTML = palette(); };
     $('#dgside').onchange = e => { defSide = e.target.value; localStorage.setItem('emu.drawside', defSide); DRAW.render(); };
-    $('#dgtitle').onchange = e => { d.name = e.target.value.trim() || d.name; persist(); };
     bindSvg(); bindIns();
   };
   function pt(e) { const r = $('#dgsvg').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
